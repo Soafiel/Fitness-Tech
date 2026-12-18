@@ -1,0 +1,11 @@
+ALTER TABLE accounts
+    ADD COLUMN admin BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN blocked BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD CONSTRAINT active_admin CHECK (NOT admin OR NOT blocked);
+
+CREATE TABLE password_resets (
+    owner BIGINT PRIMARY KEY REFERENCES accounts ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5)
+);
