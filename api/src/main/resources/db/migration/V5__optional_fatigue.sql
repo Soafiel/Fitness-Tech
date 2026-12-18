@@ -1,0 +1,1 @@
+ALTER TABLE training_sets ALTER COLUMN fatigue DROP NOT NULL;
