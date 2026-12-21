@@ -1,4 +1,10 @@
 .env
+.env.*
+!.env.example
+*.dump
+*.p12
+*.key
+*.pem
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
