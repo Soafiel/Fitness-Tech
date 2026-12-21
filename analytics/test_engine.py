@@ -1,4 +1,3 @@
-import json
 import unittest
 from unittest.mock import patch
 
@@ -91,74 +90,12 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(item["sugars"], 0)
         self.assertIsNone(item["fiber"])
 
-    @patch.dict("os.environ", {"OPENAI_API_KEY": "test"})
-    @patch("food.fetch")
-    def test_incomplete_estimate(self, fetch):
-        fetch.return_value = {
-            "output": [
-                {
-                    "content": [
-                        {
-                            "type": "output_text",
-                            "text": json.dumps(
-                                {
-                                    "food": True,
-                                    "name": "Test",
-                                    "grams": 80,
-                                    "calories": 55,
-                                }
-                            ),
-                        }
-                    ]
-                }
-            ]
-        }
-        result = self.client.post(
-            "/engine/photo", json={"image": "/9j//9k="}, headers={"X-Journal": "1"}
+    def test_paid_route_is_absent(self):
+        result = self.client.post("/engine/photo", json={})
+        self.assertEqual(result.status_code, 404)
+        self.assertNotIn(
+            "/engine/photo", self.client.get("/engine/openapi.json").json()["paths"]
         )
-        self.assertEqual(result.status_code, 422)
-
-    @patch.dict("os.environ", {"OPENAI_API_KEY": "test"})
-    @patch("food.fetch")
-    def test_recognition(self, fetch):
-        meal = {
-            "name": "Ryż",
-            "grams": 100,
-            "calories": 120,
-            "protein": 2.5,
-            "carbs": 27,
-            "fat": 0.3,
-            "sugars": 0.1,
-            "fiber": 0.4,
-            "saturatedFat": 0.1,
-        }
-        for food in [True, False]:
-            fetch.return_value = {
-                "output": [
-                    {
-                        "content": [
-                            {
-                                "type": "output_text",
-                                "text": json.dumps({"food": food, **meal}),
-                            }
-                        ]
-                    }
-                ]
-            }
-            result = self.client.post(
-                "/engine/photo", json={"image": "/9j//9k="}, headers={"X-Journal": "1"}
-            )
-            if food:
-                self.assertEqual(result.json(), meal)
-            else:
-                self.assertEqual(result.status_code, 422)
-
-    @patch.dict("os.environ", {"OPENAI_API_KEY": ""})
-    def test_disabled_scanner(self):
-        result = self.client.post(
-            "/engine/photo", json={"image": ""}, headers={"X-Journal": "1"}
-        )
-        self.assertEqual(result.status_code, 503)
 
     def test_individual_max(self):
         day = "2026-04-04"
