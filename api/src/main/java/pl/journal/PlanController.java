@@ -90,6 +90,8 @@ class PlanController {
 
     @DeleteMapping("/{id}")
     void delete(@SessionAttribute long owner, @PathVariable long id) {
-        db.sql("DELETE FROM plans WHERE owner = ? AND id = ?").params(owner, id).update();
+        if (db.sql("DELETE FROM plans WHERE owner = ? AND id = ?").params(owner, id).update() != 1) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
     }
 }

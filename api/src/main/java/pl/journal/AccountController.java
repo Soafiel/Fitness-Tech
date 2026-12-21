@@ -50,7 +50,7 @@ class AccountController {
     }
 
     record Credentials(@NotBlank @Email @Size(max = 254) String email,
-            @NotBlank @Size(min = 8, max = 72) String password, String nickname) {
+            @NotBlank @Size(min = 8, max = 72) String password, @Size(max = 20) String nickname, String termsVersion) {
         Credentials {
             if (email != null) {
                 email = email.strip().toLowerCase(Locale.ROOT);
@@ -94,9 +94,12 @@ class AccountController {
         if (session == null || session.getAttribute("owner") == null) {
             return Map.of();
         }
-        return db.sql("SELECT email, COALESCE(nickname, '') AS nickname, admin FROM accounts WHERE id = ?")
+        return db.sql("SELECT email, COALESCE(nickname, '') AS nickname, admin, terms_version, "
+                + "(SELECT version FROM journal_access WHERE owner = accounts.id) AS consent FROM accounts WHERE id = ?")
                 .param(session.getAttribute("owner"))
                 .query((row, index) -> Map.of("email", row.getString("email"), "nickname", row.getString("nickname"),
+                        "consent", PrivacyController.VERSION.equals(row.getString("consent")) ? PrivacyController.VERSION : "",
+                        "terms", PrivacyController.VERSION.equals(row.getString("terms_version")) ? PrivacyController.VERSION : "",
                         "workoutKey", (String) session.getAttribute("workoutKey"), "role", row.getBoolean("admin") ? "admin" : "user"))
                 .optional().orElse(Map.of());
     }
@@ -117,7 +120,8 @@ class AccountController {
     }
 
     static boolean validEmail(String email) {
-        return email.matches("[^@\\s,;<>]+@[^@\\s,;<>]+[.][^@\\s,;<>]+");
+        return email != null && email.length() <= 254 && email.chars().noneMatch(Character::isISOControl)
+                && email.matches("[^@\\s,;<>]+@[^@\\s,;<>]+[.][^@\\s,;<>]+");
     }
 
     @PostMapping("/availability")
@@ -137,7 +141,9 @@ class AccountController {
     }
 
     @PostMapping("/register")
+    @BotCheck("register")
     RegistrationService.Challenge register(@Valid @RequestBody Credentials input) {
+        PrivacyController.requireTerms(input.termsVersion());
         checkNickname(input.nickname());
         if (!validNewPassword(input.password()) || !validEmail(input.email())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
@@ -146,6 +152,7 @@ class AccountController {
     }
 
     @PostMapping("/resend")
+    @BotCheck("resend")
     void resend(@Valid @RequestBody Resend input) {
         registrations.resend(input.challenge());
     }
@@ -153,7 +160,9 @@ class AccountController {
     @PostMapping("/verify")
     Map<String, String> verify(@Valid @RequestBody Confirmation input, HttpServletRequest request) {
         var account = registrations.confirm(input.challenge(), input.code());
-        return start(request, account.id(), account.email(), account.nickname(), 0);
+        var current = start(request, account.id(), account.email(), account.nickname(), 0);
+        request.getSession(false).setAttribute("registration", true);
+        return current;
     }
 
     @GetMapping("/nickname/pending")
@@ -162,6 +171,7 @@ class AccountController {
     }
 
     @PostMapping("/nickname")
+    @BotCheck("nickname")
     AccountSettings.Request nickname(@SessionAttribute long owner, @RequestBody Profile profile) {
         checkNickname(profile.nickname());
         return settings.request(owner, profile.nickname());
@@ -180,7 +190,7 @@ class AccountController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         String hash = db.sql("SELECT password_hash FROM accounts WHERE id = ?").param(owner).query(String.class).single();
-        if (!encoder.matches(input.currentPassword(), hash)) {
+        if (!guard.matches(owner, input.currentPassword(), hash)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         long version = settings.changePassword(owner, hash, encoder.encode(input.newPassword()));
@@ -189,6 +199,7 @@ class AccountController {
     }
 
     @PostMapping("/login")
+    @BotCheck("login")
     Map<String, String> login(@Valid @RequestBody SignIn input, HttpServletRequest request) {
         String login = input.login().strip().toLowerCase(Locale.ROOT);
         if (input.password().getBytes(StandardCharsets.UTF_8).length > 72) {
@@ -217,6 +228,7 @@ class AccountController {
     }
 
     @PostMapping("/forgot")
+    @BotCheck("forgot")
     void forgot(@Valid @RequestBody Recovery input) {
         recovery.request(input.email().toLowerCase(Locale.ROOT));
     }
@@ -233,7 +245,7 @@ class AccountController {
     void delete(@SessionAttribute long owner, @Valid @RequestBody Removal input, HttpServletRequest request) {
         String hash = db.sql("SELECT password_hash FROM accounts WHERE id = ?").param(owner).query(String.class).single();
         if (!input.confirmation().equals("USUŃ") || input.password().getBytes(StandardCharsets.UTF_8).length > 72
-                || !encoder.matches(input.password(), hash)) {
+                || !guard.matches(owner, input.password(), hash)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         if (db.sql("DELETE FROM accounts WHERE id = ? AND password_hash = ?").params(owner, hash).update() != 1) {

@@ -11,6 +11,7 @@ import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -28,7 +29,7 @@ class GoogleIdentity {
     private final String callback;
     private final SecureRandom random = new SecureRandom();
     private final NimbusJwtDecoder decoder = NimbusJwtDecoder
-            .withJwkSetUri("https://www.googleapis.com/oauth2/v3/certs").build();
+            .withJwkSetUri("https://www.googleapis.com/oauth2/v3/certs").jwsAlgorithm(SignatureAlgorithm.RS256).build();
 
     GoogleIdentity(@Value("${GOOGLE_CLIENT_ID:}") String client, @Value("${GOOGLE_CLIENT_SECRET:}") String secret,
             @Value("${APP_URL:http://localhost:8080}") String url) {

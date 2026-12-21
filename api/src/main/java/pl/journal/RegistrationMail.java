@@ -12,10 +12,12 @@ import org.springframework.web.server.ResponseStatusException;
 class RegistrationMail {
     private final JavaMailSenderImpl sender = new JavaMailSenderImpl();
     private final String from;
+    private final UsageLimits limits;
 
     RegistrationMail(@Value("${SMTP_HOST:smtp.gmail.com}") String host, @Value("${SMTP_PORT:587}") int port,
             @Value("${SMTP_USER:}") String user, @Value("${SMTP_PASSWORD:}") String password,
-            @Value("${SMTP_FROM:}") String from) {
+            @Value("${SMTP_FROM:}") String from, UsageLimits limits) {
+        this.limits = limits;
         this.from = from.strip();
         sender.setHost(host.strip());
         sender.setPort(port);
@@ -65,6 +67,7 @@ class RegistrationMail {
                 || sender.getPassword().equals("wygenerowane_haslo_aplikacji")) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         }
+        limits.email(email);
         SimpleMailMessage mail = new SimpleMailMessage();
         mail.setFrom(from);
         mail.setTo(email);

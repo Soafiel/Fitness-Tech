@@ -15,7 +15,9 @@ import jakarta.servlet.http.HttpSession;
 
 @Component
 class SessionFilter extends OncePerRequestFilter {
-    private static final Set<String> PUBLIC = Set.of("/api/auth/availability", "/api/auth/forgot", "/api/auth/reset",
+    private static final Set<String> PUBLIC = Set.of("/api/privacy/info", "/api/privacy/captcha",
+            "/api/privacy/visit",
+            "/api/auth/availability", "/api/auth/forgot", "/api/auth/reset",
             "/api/auth/login", "/api/auth/logout", "/api/auth/register",
             "/api/auth/resend", "/api/auth/verify", "/api/auth/me", "/api/auth/google/config",
             "/api/auth/google/start", "/api/auth/google/finish", "/api/auth/google/link");
@@ -37,7 +39,8 @@ class SessionFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         response.setHeader("Cache-Control", "no-store");
-        if (!"GET".equals(request.getMethod()) && !"1".equals(request.getHeader("X-Journal"))) {
+        if ("cross-site".equals(request.getHeader("Sec-Fetch-Site"))
+                || !"GET".equals(request.getMethod()) && !"1".equals(request.getHeader("X-Journal"))) {
             response.sendError(403);
             return;
         }

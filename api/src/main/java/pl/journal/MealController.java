@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -125,14 +126,23 @@ class MealController {
 
     @DeleteMapping("/favorites/{id}")
     void removeFavorite(@SessionAttribute long owner, @PathVariable long id) {
-        db.sql("DELETE FROM favorites WHERE owner = ? AND id = ?").params(owner, id).update();
+        if (db.sql("DELETE FROM favorites WHERE owner = ? AND id = ?").params(owner, id).update() != 1) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
     }
 
     record Copy(@NotNull LocalDate day) {
     }
 
     @PostMapping("/copy")
+    @Transactional
     List<Meal> copy(@SessionAttribute long owner, @Valid @RequestBody Copy input) {
+        db.sql("SELECT id FROM accounts WHERE id = ? FOR UPDATE").param(owner).query(Long.class).single();
+        long count = db.sql("SELECT count(*) FROM meals WHERE owner = ? AND day BETWEEN ? AND ?")
+                .params(owner, input.day().minusDays(1), input.day()).query(Long.class).single();
+        if (count > 100) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
+        }
         return db.sql("""
                 INSERT INTO meals(owner, day, name, grams, calories, source, unit, protein, carbs, fat,
                     sugars, fiber, saturated_fat, barcode, category, eaten_at)
@@ -145,6 +155,8 @@ class MealController {
 
     @DeleteMapping("/{id}")
     void delete(@SessionAttribute long owner, @PathVariable long id) {
-        db.sql("DELETE FROM meals WHERE owner = ? AND id = ?").params(owner, id).update();
+        if (db.sql("DELETE FROM meals WHERE owner = ? AND id = ?").params(owner, id).update() != 1) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
     }
 }

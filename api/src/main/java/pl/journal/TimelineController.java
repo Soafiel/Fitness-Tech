@@ -3,6 +3,7 @@ package pl.journal;
 import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -26,8 +27,10 @@ import jakarta.validation.constraints.Pattern;
 @RequestMapping("/api")
 class TimelineController {
     private final JdbcClient db;
+    private final ApplicationEventPublisher events;
 
-    TimelineController(JdbcClient db) {
+    TimelineController(JdbcClient db, ApplicationEventPublisher events) {
+        this.events = events;
         this.db = db;
     }
 
@@ -58,7 +61,9 @@ class TimelineController {
 
     @DeleteMapping("/measurements/{id}")
     void deleteMeasurement(@SessionAttribute long owner, @PathVariable long id) {
-        db.sql("DELETE FROM measurements WHERE owner = ? AND id = ?").params(owner, id).update();
+        if (db.sql("DELETE FROM measurements WHERE owner = ? AND id = ?").params(owner, id).update() != 1) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
     }
 
     @GetMapping("/weights")
@@ -77,7 +82,9 @@ class TimelineController {
 
     @DeleteMapping("/weights/{id}")
     void deleteWeight(@SessionAttribute long owner, @PathVariable long id) {
-        db.sql("DELETE FROM weights WHERE owner = ? AND id = ?").params(owner, id).update();
+        if (db.sql("DELETE FROM weights WHERE owner = ? AND id = ?").params(owner, id).update() != 1) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
     }
 
     @GetMapping("/schedule")
@@ -88,6 +95,12 @@ class TimelineController {
 
     @PostMapping("/schedule")
     Booking plan(@SessionAttribute long owner, @Valid @RequestBody Booking input) {
+        var saved = saveBooking(owner, input);
+        events.publishEvent(new MobilePush.Scheduled(owner));
+        return saved;
+    }
+
+    Booking saveBooking(long owner, Booking input) {
         return db.sql("""
                 INSERT INTO schedule(owner, day, plan_id)
                 SELECT owner, ?, id FROM plans WHERE owner = ? AND id = ?
@@ -98,6 +111,8 @@ class TimelineController {
 
     @DeleteMapping("/schedule/{id}")
     void cancel(@SessionAttribute long owner, @PathVariable long id) {
-        db.sql("DELETE FROM schedule WHERE owner = ? AND id = ?").params(owner, id).update();
+        if (db.sql("DELETE FROM schedule WHERE owner = ? AND id = ?").params(owner, id).update() != 1) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
     }
 }

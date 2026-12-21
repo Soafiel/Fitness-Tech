@@ -3,6 +3,7 @@ package pl.journal;
 import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.SessionAttribute;
+import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -44,6 +46,8 @@ class WaterController {
 
     @DeleteMapping("/{id}")
     void delete(@SessionAttribute long owner, @PathVariable long id) {
-        db.sql("DELETE FROM water WHERE owner = ? AND id = ?").params(owner, id).update();
+        if (db.sql("DELETE FROM water WHERE owner = ? AND id = ?").params(owner, id).update() != 1) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
     }
 }

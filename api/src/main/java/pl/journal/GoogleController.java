@@ -29,8 +29,11 @@ class GoogleController {
     private final AccountController accounts;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(12);
     private final LoginGuard guard;
+    private final UsageLimits limits;
 
-    GoogleController(GoogleIdentity google, JdbcClient db, AccountController accounts, LoginGuard guard) {
+    GoogleController(GoogleIdentity google, JdbcClient db, AccountController accounts, LoginGuard guard,
+            UsageLimits limits) {
+        this.limits = limits;
         this.guard = guard;
         this.google = google;
         this.db = db;
@@ -43,7 +46,8 @@ class GoogleController {
     record Proof(GoogleIdentity.Identity identity, boolean existing, Instant expires) {
     }
 
-    record Link(@NotBlank @Size(max = 72) String password, String nickname, String confirmation) {
+    record Link(@NotBlank @Size(max = 72) String password, @Size(max = 20) String nickname,
+            @Size(max = 72) String confirmation, String termsVersion) {
     }
 
     record User(long id, String email, String passwordHash, String nickname, long sessionVersion) {
@@ -55,6 +59,7 @@ class GoogleController {
     }
 
     @PostMapping("/start")
+    @BotCheck("google")
     Map<String, String> start(HttpServletRequest request) throws java.security.NoSuchAlgorithmException {
         var flow = google.begin();
         HttpSession session = request.getSession();
@@ -118,14 +123,17 @@ class GoogleController {
                 }
                 return login(request, user);
             }
+            PrivacyController.requireTerms(input.termsVersion());
             AccountController.checkNickname(input.nickname());
             if (!AccountController.validNewPassword(input.password()) || !input.password().equals(input.confirmation())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
             }
+            limits.signup();
             var user = db.sql("""
-                    INSERT INTO accounts (email, password_hash, nickname, google_subject) VALUES (?, ?, ?, ?)
+                    INSERT INTO accounts (email, password_hash, nickname, google_subject, terms_version, terms_at)
+                    VALUES (?, ?, ?, ?, ?, now())
                     RETURNING id, email, password_hash, nickname, session_version
-                    """).params(identity.email(), encoder.encode(input.password()), input.nickname(), identity.subject())
+                    """).params(identity.email(), encoder.encode(input.password()), input.nickname(), identity.subject(), PrivacyController.VERSION)
                     .query(User.class).single();
             return login(request, user);
         } catch (DuplicateKeyException conflict) {

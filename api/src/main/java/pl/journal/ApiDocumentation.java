@@ -19,6 +19,14 @@ class ApiDocumentation {
             if (operation.getParameters() != null) {
                 operation.getParameters().removeIf(parameter -> "owner".equals(parameter.getName()));
             }
+            BotCheck check = method.getMethodAnnotation(BotCheck.class);
+            if (check != null) {
+                operation.setDescription("Complete CAPTCHA for " + check.value() + " in this session before submitting.");
+                for (String name : new String[] { "X-Captcha-Id", "X-Captcha-Response" }) {
+                    operation.addParametersItem(new io.swagger.v3.oas.models.parameters.HeaderParameter()
+                            .name(name).required(true).schema(new io.swagger.v3.oas.models.media.StringSchema()));
+                }
+            }
             return operation;
         };
     }

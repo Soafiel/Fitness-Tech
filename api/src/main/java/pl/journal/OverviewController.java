@@ -45,13 +45,13 @@ class OverviewController {
 
     private List<Entry> best(long owner, LocalDate day, boolean latest) {
         String order = latest ? " ORDER BY day DESC, id DESC LIMIT 1" : " ORDER BY day, id";
-        return db.sql(TrainingController.SELECT + """
-                 WHERE owner = ? AND id IN (
-                    SELECT DISTINCT ON (lower(trim(exercise))) id FROM training_sets
-                    WHERE owner = ? AND day <= ?
+        return db.sql("""
+                SELECT * FROM (
+                    SELECT DISTINCT ON (lower(trim(exercise))) %s
+                    FROM training_sets WHERE owner = ? AND day <= ?
                     ORDER BY lower(trim(exercise)), kg DESC, day, id
-                )
-                """ + order).params(owner, owner, day).query(Entry.class).list();
+                ) records
+                """.formatted(TrainingController.COLUMNS) + order).params(owner, day).query(Entry.class).list();
     }
 
     @GetMapping("/api/overview")

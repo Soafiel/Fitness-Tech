@@ -99,18 +99,22 @@ class TrainingController {
     @PostMapping
     @Transactional
     Logged create(@SessionAttribute long owner, @Valid @RequestBody Entry entry) {
-        var saved = db.sql("""
-                INSERT INTO training_sets(owner, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                RETURNING id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds
-                """).params(owner, entry.day(), entry.exercise().strip(), entry.kg(), entry.reps(), entry.fatigue(),
-                        entry.rir(), entry.testedMax(), entry.workoutId())
-                .query(Entry.class).single();
+        var saved = insert(owner, entry, null);
         var history = db.sql(SELECT + """
                  WHERE owner = ? AND lower(trim(exercise)) = lower(trim(?))
                 ORDER BY day DESC, id DESC LIMIT 5000
                 """).params(owner, saved.exercise()).query(Entry.class).list();
         return new Logged(saved, StrengthRecords.summarize(history.reversed()).method());
+    }
+
+    Entry insert(long owner, Entry entry, Integer seconds) {
+        return db.sql("""
+                INSERT INTO training_sets(owner, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds
+                """).params(owner, entry.day(), entry.exercise().strip(), entry.kg(), entry.reps(), entry.fatigue(),
+                        entry.rir(), entry.testedMax(), entry.workoutId(), seconds)
+                .query(Entry.class).single();
     }
 
     record Finish(@NotNull UUID workoutId, @NotNull LocalDate day, @NotNull @Min(0) Integer seconds) {
@@ -141,6 +145,8 @@ class TrainingController {
 
     @DeleteMapping("/{id}")
     void delete(@SessionAttribute long owner, @PathVariable long id) {
-        db.sql("DELETE FROM training_sets WHERE owner = ? AND id = ?").params(owner, id).update();
+        if (db.sql("DELETE FROM training_sets WHERE owner = ? AND id = ?").params(owner, id).update() != 1) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
     }
 }

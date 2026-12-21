@@ -17,15 +17,18 @@ import org.springframework.web.server.ResponseStatusException;
 class RegistrationService {
     private final JdbcClient db;
     private final RegistrationMail mail;
+    private final UsageLimits limits;
     private final SecureRandom random = new SecureRandom();
     private final BCryptPasswordEncoder codes = new BCryptPasswordEncoder(10);
 
     private final boolean privateSignup;
 
-    RegistrationService(JdbcClient db, RegistrationMail mail, @Value("${PRIVATE_SIGNUP:false}") boolean privateSignup) {
+    RegistrationService(JdbcClient db, RegistrationMail mail, UsageLimits limits,
+            @Value("${PRIVATE_SIGNUP:false}") boolean privateSignup) {
         this.privateSignup = privateSignup;
         this.db = db;
         this.mail = mail;
+        this.limits = limits;
     }
 
     boolean privateSignup() {
@@ -35,7 +38,7 @@ class RegistrationService {
     record Challenge(UUID challenge) {
     }
 
-    record Pending(String email, String nickname, String passwordHash, String codeHash) {
+    record Pending(String email, String nickname, String passwordHash, String codeHash, String termsVersion) {
     }
 
     record Verified(long id, String email, String nickname) {
@@ -72,13 +75,14 @@ class RegistrationService {
         UUID challenge = UUID.randomUUID();
         String code = code();
         int updated = db.sql("""
-                INSERT INTO registrations(challenge, email, nickname, password_hash, code_hash)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO registrations(challenge, email, nickname, password_hash, code_hash, terms_version)
+                VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT (email) DO UPDATE SET challenge = excluded.challenge,
                     nickname = excluded.nickname, password_hash = excluded.password_hash,
+                    terms_version = excluded.terms_version,
                     code_hash = excluded.code_hash, sent_at = now(), attempts = 0
                 WHERE registrations.sent_at <= now() - interval '60 seconds'
-                """).params(challenge, email, nickname, passwordHash, codes.encode(code)).update();
+                """).params(challenge, email, nickname, passwordHash, codes.encode(code), PrivacyController.VERSION).update();
         if (updated == 0) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         }
@@ -109,7 +113,7 @@ class RegistrationService {
     @Transactional(noRollbackFor = ResponseStatusException.class)
     Verified confirm(UUID challenge, String code) {
         Pending input = db.sql("""
-                SELECT email, nickname, password_hash, code_hash FROM registrations
+                SELECT email, nickname, password_hash, code_hash, terms_version FROM registrations
                 WHERE challenge = ? AND sent_at > now() - interval '15 minutes' AND attempts < 5
                 FOR UPDATE
                 """).param(challenge).query(Pending.class).optional()
@@ -124,10 +128,12 @@ class RegistrationService {
         if (emailTaken(input.email())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
+        PrivacyController.requireTerms(input.termsVersion());
+        limits.signup();
         return db.sql("""
-                INSERT INTO accounts(email, nickname, password_hash) VALUES (?, ?, ?)
+                INSERT INTO accounts(email, nickname, password_hash, terms_version, terms_at) VALUES (?, ?, ?, ?, now())
                 ON CONFLICT DO NOTHING RETURNING id, email, nickname
-                """).params(input.email(), input.nickname(), input.passwordHash()).query(Verified.class).optional()
+                """).params(input.email(), input.nickname(), input.passwordHash(), input.termsVersion()).query(Verified.class).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY));
     }
 }
