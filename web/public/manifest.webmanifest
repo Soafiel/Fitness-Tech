@@ -1,0 +1,21 @@
+{
+    "name": "Fitness-Tech",
+    "short_name": "Fitness-Tech",
+    "lang": "pl",
+    "start_url": "/",
+    "display": "standalone",
+    "theme_color": "#f8f7f2",
+    "background_color": "#f8f7f2",
+    "icons": [
+        {
+            "src": "/icon-192.png",
+            "type": "image/png",
+            "sizes": "192x192"
+        },
+        {
+            "src": "/icon-512.png",
+            "type": "image/png",
+            "sizes": "512x512"
+        }
+    ]
+}

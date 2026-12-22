@@ -1,0 +1,78 @@
+{
+    "home": {
+        "pl": ["Fitness-Tech · Trening i dieta", "Planuj treningi siłowe, zapisuj serie i posiłki, śledź postępy. Wypróbuj Fitness-Tech bez rejestracji w trybie gościa lub z przykładowym dziennikiem."],
+        "en": ["Fitness-Tech · Workouts and nutrition", "Plan strength workouts, log sets and meals, and track your progress. Try Fitness-Tech as a guest or explore a sample journal without signing up."]
+    },
+    "privacy": {
+        "pl": ["Polityka prywatności · Fitness-Tech", "Sprawdź, jakie dane zapisuje Fitness-Tech, jak możesz pobrać swój dziennik i jak skontaktować się z administratorem."],
+        "en": ["Privacy policy · Fitness-Tech", "Find out what Fitness-Tech stores, how to download your journal and how to contact the data controller."]
+    },
+    "terms": {
+        "pl": ["Regulamin · Fitness-Tech", "Zasady korzystania z dziennika Fitness-Tech, zakładania i usuwania konta, pracy w trybie gościa oraz składania reklamacji."],
+        "en": ["Terms of use · Fitness-Tech", "Read the rules for using Fitness-Tech, creating or closing an account, using guest mode and submitting complaints."]
+    },
+    "cookies": {
+        "pl": ["Cookies i pamięć urządzenia · Fitness-Tech", "Sprawdź ustawienia pamięci w przeglądarce. Wybierz, czy zapamiętać motyw i język, pobrać katalog offline lub włączyć statystyki odwiedzin."],
+        "en": ["Cookies and device storage · Fitness-Tech", "Manage browser storage, language and theme settings, offline access and optional page view counts."]
+    },
+    "contact": {
+        "pl": ["Kontakt · Fitness-Tech", "Dane kontaktowe operatora Fitness-Tech. Zgłoś problem z aplikacją lub wyślij pytanie o swoje konto i prywatność."],
+        "en": ["Contact · Fitness-Tech", "Get in touch with the Fitness-Tech operator about app issues, your account or your personal data."]
+    },
+    "missing": {
+        "pl": ["Nie znaleziono strony · Fitness-Tech", "Ta strona jest niedostępna. Wróć do dziennika Fitness-Tech lub skontaktuj się z operatorem."],
+        "en": ["Page not found · Fitness-Tech", "This page is unavailable. Return to your Fitness-Tech journal or contact the operator."]
+    },
+    "thanks": {
+        "pl": ["Dziękujemy za rejestrację · Fitness-Tech", "Konto jest gotowe. Wybierz ustawienia prywatności dziennika."],
+        "en": ["Thanks for signing up · Fitness-Tech", "Your account is ready. Choose your journal privacy settings."]
+    },
+    "callback": {
+        "pl": ["Logowanie przez Google · Fitness-Tech", "Dokończ logowanie do Fitness-Tech przez Google."],
+        "en": ["Sign in with Google · Fitness-Tech", "Finish signing in to Fitness-Tech with Google."]
+    },
+    "register": {
+        "pl": ["Utwórz konto · Fitness-Tech", "Załóż bezpłatne konto, aby zachować plany, treningi i posiłki."],
+        "en": ["Create an account · Fitness-Tech", "Create a free account to save your plans, workouts and meals."]
+    },
+    "verify": {
+        "pl": ["Potwierdź e-mail · Fitness-Tech", "Wpisz kod z wiadomości, aby zakończyć rejestrację."],
+        "en": ["Verify email · Fitness-Tech", "Enter your email verification code to finish signing up."]
+    },
+    "recovery": {
+        "pl": ["Odzyskaj dostęp · Fitness-Tech", "Odzyskaj dostęp do konta za pomocą kodu e-mail."],
+        "en": ["Recover access · Fitness-Tech", "Recover your account with an email code."]
+    },
+    "consent": {
+        "pl": ["Prywatność dziennika · Fitness-Tech", "Wybierz, czy chcesz zapisywać dane w dzienniku."],
+        "en": ["Journal privacy · Fitness-Tech", "Choose whether to store your journal entries."]
+    },
+    "today": {
+        "pl": ["Dziś · Fitness-Tech", "Podsumowanie dnia, dzisiejszy trening, posiłki i nawodnienie."],
+        "en": ["Today · Fitness-Tech", "Your daily summary, workout, meals and hydration."]
+    },
+    "training": {
+        "pl": ["Trening · Fitness-Tech", "Zapisuj ćwiczenia, ciężar i powtórzenia. Odmierzaj przerwy między seriami."],
+        "en": ["Workout · Fitness-Tech", "Log exercises, weights and reps. Time your rests between sets."]
+    },
+    "plans": {
+        "pl": ["Plany treningowe · Fitness-Tech", "Twórz plany ćwiczeń i rozkładaj treningi na poszczególne dni."],
+        "en": ["Training plans · Fitness-Tech", "Create exercise plans and schedule workouts."]
+    },
+    "food": {
+        "pl": ["Dieta · Fitness-Tech", "Zapisuj posiłki i wodę. Sprawdzaj kalorie i makroskładniki."],
+        "en": ["Food · Fitness-Tech", "Log meals and water. Check calories and macronutrients."]
+    },
+    "progress": {
+        "pl": ["Postępy · Fitness-Tech", "Przejrzyj historię aktywności, rekordy siłowe i pomiary."],
+        "en": ["Progress · Fitness-Tech", "Review activity history, strength records and measurements."]
+    },
+    "calculators": {
+        "pl": ["Kalkulatory · Fitness-Tech", "Oszacuj 1RM, BMI oraz zapotrzebowanie energetyczne."],
+        "en": ["Calculators · Fitness-Tech", "Estimate your one-rep max, BMI and energy requirements."]
+    },
+    "account": {
+        "pl": ["Konto · Fitness-Tech", "Zarządzaj profilem, celami i bezpieczeństwem konta."],
+        "en": ["Account · Fitness-Tech", "Manage your profile, goals and account security."]
+    }
+}

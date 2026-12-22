@@ -1,0 +1,25 @@
+The files in this folder are made available under the Open Database License (ODbL) 1.0:
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Any rights in individual contents of the database are licensed under the Database
+Contents License (DbCL) 1.0:
+https://opendatacommons.org/licenses/dbcl/1-0/
+
+Contains information from Open Food Facts, which is made available here under the
+Open Database License (ODbL).
+Open Food Facts: https://openfoodfacts.org
+(c) Open Food Facts contributors
+
+The files are altered copies of parts of the Open Food Facts database. They hold no
+product photos. What was changed: https://www.feed-me-app.com/open-data.html
+
+This notice is not the licence. The text of each licence is at its address above.
+
+produkty-pl.tsv is a modified copy of the Polish list from Feed Me, based on the
+Open Food Facts export dated 2026-11-23. This copy is also available under ODbL 1.0.
+Source: https://www.feed-me-app.com/open-food-data/v1/off-pl.ac401545.txt
+SHA-256: ac4015450d3ae2f69efccd8de5d3a253ff787cad7d4460ad435405c46337a679
+Changes: converted to UTF-8 TSV, removed search indexes, serving text, packaging
+flags and sodium, converted liquid flags to units, omitted two brand labels.
+Energy is in kcal and nutrient amounts are in grams per 100 g or 100 ml.
+A dash means unknown. Verify values against packaging.
