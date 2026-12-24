@@ -1,0 +1,306 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { act, create } from "react-test-renderer";
+import ts from "typescript";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+function components({ go = false, platform = "android", api = "", transport = fetch } = {}) {
+    const notifications = new Map();
+    const clocks = [];
+    const snapshots = [];
+    const store = new Map();
+    const native = {
+        StyleSheet: { create: styles => styles, hairlineWidth: 1 },
+        Platform: { OS: platform }, useColorScheme: () => "light", Keyboard: { dismiss() { } },
+        Alert: { alert() { } }, Vibration: { vibrate() { } }, AppState: { addEventListener: () => ({ remove() { } }) }
+    };
+    for (const tag of ["Modal", "Pressable", "Text", "TextInput", "ScrollView", "KeyboardAvoidingView", "View", "Switch", "ActivityIndicator"]) {
+        native[tag] = tag;
+    }
+    const mocks = {
+        "expo": { isRunningInExpoGo: () => go },
+        "expo/fetch": { fetch: transport },
+        "expo-constants": { default: { expoConfig: { extra: { local: true, eas: { projectId: "test" } } } } },
+        "expo-asset": { Asset: { fromModule: localUri => ({ localUri, downloadAsync: async () => { } }) } },
+        "../../web/public/data/produkty-pl.tsv": new URL("../../web/public/data/produkty-pl.tsv", import.meta.url),
+        "expo-sensors": {
+            Pedometer: {
+                isAvailableAsync: async () => true,
+                requestPermissionsAsync: async () => ({ granted: true }),
+                getStepCountAsync: async () => ({ steps: 1423 })
+            }
+        },
+        "expo-crypto": { randomUUID: () => crypto.randomUUID() },
+        "expo-secure-store": {
+            deleteItemAsync: async key => store.delete(key),
+            getItemAsync: async key => store.get(key),
+            setItemAsync: async (key, value) => store.set(key, value),
+            canUseBiometricAuthentication: () => true
+        },
+        "expo-notifications": {
+            requestPermissionsAsync: async () => ({ granted: true }),
+            dismissNotificationAsync: async () => { },
+            setNotificationHandler() { }, SchedulableTriggerInputTypes: { DATE: "date", DAILY: "daily" },
+            cancelScheduledNotificationAsync: async key => notifications.delete(key),
+            scheduleNotificationAsync: async item => notifications.set(item.identifier, item),
+            dismissAllNotificationsAsync: async () => { },
+            setAutoServerRegistrationEnabledAsync: async () => { },
+            cancelAllScheduledNotificationsAsync: async () => notifications.clear()
+        },
+        "expo-local-authentication": {},
+        "expo-camera": { CameraView: "CameraView", useCameraPermissions: () => [{ granted: true }] },
+        "expo-file-system": {
+            File: class {
+                constructor(url) { this.url = url; }
+                async text() { return readFileSync(this.url, "utf8"); }
+            }
+        },
+        "expo-image-manipulator": {},
+        "react-native-webview": {},
+        "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
+        "react-native": native,
+        "./widgets": {
+            clock: async (start, end) => clocks.push({ start, end }),
+            snapshot: data => snapshots.push(data)
+        }
+    };
+    const external = createRequire(import.meta.url);
+    const cache = new Map();
+    function load(id) {
+        if (go && ["./widgets", "expo-local-authentication", "expo-secure-store", "react-native-health-connect"].includes(id)) {
+            throw new Error("Niedostępny moduł " + id);
+        }
+        if (mocks[id]) return mocks[id];
+        if (!id.startsWith(".")) return external(id);
+        const key = id.replace(/\.tsx?$/, "");
+        if (cache.has(key)) return cache.get(key);
+        const extension = ["./model", "./device", "./client", "./catalogue"].includes(key) ? ".ts" : ".tsx";
+        const fileName = fileURLToPath(new URL("../src/" + key + extension, import.meta.url));
+        const source = ts.transpileModule(readFileSync(fileName, "utf8"), {
+            fileName, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX }
+        });
+        const exports = {};
+        cache.set(key, exports);
+        Function("exports", "require", "__DEV__", "process", source.outputText)(exports, load, true, { env: { EXPO_PUBLIC_API_URL: api } });
+        return exports;
+    }
+    return { load, notifications, clocks, snapshots, store };
+}
+
+function controls(screen) {
+    const text = node => typeof node === "string" ? node : node.children.map(text).join("");
+    const button = name => screen.root.findAllByType("Pressable").find(item => text(item) === name);
+    const field = label => screen.root.findAllByType("TextInput").find(item => item.props.accessibilityLabel === label);
+    async function click(name) {
+        const item = button(name);
+        assert.ok(item, name);
+        assert.equal(!!item.props.disabled, false);
+        await act(async () => { await item.props.onPress(); });
+    }
+    async function input(label, value) {
+        await act(async () => { field(label).props.onChangeText(value); });
+    }
+    return { button, click, field, input, visible: value => text(screen.root).includes(value) };
+}
+
+test("Logowanie, gość i demo mają oddzielne wejścia", async () => {
+    const { load } = components();
+    const { Login } = load("./Login");
+    let screen;
+    const entries = [];
+    await act(async () => {
+        screen = create(createElement(Login, { saved: null, enter: state => entries.push(state.demo) }));
+    });
+    try {
+        const { click, visible } = controls(screen);
+        assert.ok(visible("Wpisy gościa znikają"));
+        await click("Zacznij bez konta");
+        await click("Zobacz demo z przykładowymi danymi");
+        assert.deepEqual(entries, [false, true]);
+    } finally {
+        await act(async () => screen.unmount());
+    }
+});
+
+test("Seria z własnego planu, powiadomienie, pauza, powrót z diety i zakończenie", async () => {
+    const { load, clocks, notifications } = components();
+    const { Journal } = load("./Journal");
+    const { defaults } = load("./model");
+    const session = { client: { base: "" }, demo: false, remembered: { ...defaults, clock: true, rest: true } };
+    let screen;
+    await act(async () => { screen = create(createElement(Journal, { session, exit() { } })); });
+    try {
+        const { click, field, input, visible } = controls(screen);
+        await click("Trening");
+        await click("Ułóż własny plan");
+        await input("Nazwa planu", "Mój plan A");
+        await input("Ćwiczenie", "Wyciskanie");
+        await input("Ciężar (kg)", "60");
+        await input("Powtórzenia", "8");
+        await click("Dodaj ćwiczenie do planu");
+        await click("Zapisz plan");
+        await click("Mój plan A");
+        await click("Zaplanuj na dziś");
+        assert.ok(visible("Dziś · Mój plan A"));
+        await click("Wyciskanie · 3 × 8 · 60 kg");
+        assert.equal(field("Ciężar (kg)").props.keyboardType, "decimal-pad");
+        assert.equal(field("Powtórzenia").props.keyboardType, "number-pad");
+        await input("Ciężar (kg)", "62,5");
+        await click("Zapisz serię");
+        assert.ok(visible("62.5 kg × 8"));
+        assert.ok(visible("Przerwa 01:"));
+        assert.ok(notifications.has("rest"));
+        assert.equal(clocks.at(-1).end - clocks.at(-1).start, 90000);
+        await click("Pauza");
+        assert.equal(notifications.size, 0);
+        await click("Wznów");
+        await click("Dieta");
+        assert.ok(visible("Przerwa 01:"));
+        await click("Trening");
+        await click("Zakończ trening");
+        assert.deepEqual(clocks.at(-1), { start: 0, end: 0 });
+        assert.equal(notifications.size, 0);
+        await click("Dziś");
+        assert.ok(visible("Wykonane serie · 1"));
+    } finally {
+        await act(async () => screen.unmount());
+    }
+});
+
+test("Wylogowanie usuwa sesję, dane widżetu, stoper i przypomnienia", async () => {
+    const { load, notifications, store, clocks, snapshots } = components();
+    const device = load("./device");
+    const { defaults } = load("./model");
+    await device.remember("A".repeat(32), { ...defaults, steps: true });
+    assert.equal((await device.savedSettings()).steps, true);
+    assert.equal(await device.recover(), "A".repeat(32));
+    await device.reminder("water", true);
+    await device.reminder("training", true);
+    await device.updateClock(Date.now(), Date.now() + 10000, true, true);
+    assert.equal(notifications.size, 5);
+    await device.clearDevice();
+    assert.equal(store.size, 0);
+    assert.equal(notifications.size, 0);
+    assert.deepEqual(snapshots.at(-1), device.blank);
+    assert.deepEqual(clocks.at(-1), { start: 0, end: 0 });
+});
+
+test("Expo Go na iOS uruchamia gościa i katalog bez API i bez modułów pełnej aplikacji", async () => {
+    let calls = 0;
+    const { load, notifications } = components({
+        go: true, platform: "ios", api: "http://127.0.0.1:8080",
+        transport: async () => { calls++; throw new Error(); }
+    });
+    const device = load("./device");
+    assert.equal(device.base, "");
+    assert.equal(device.project, undefined);
+    assert.equal(await device.savedSettings(), null);
+    assert.equal(await device.countSteps(true), 1423);
+    const { Login } = load("./Login");
+    const { Journal } = load("./Journal");
+    let screen;
+    let session;
+    await act(async () => {
+        screen = create(createElement(Login, { saved: null, enter: value => { session = value; } }));
+    });
+    try {
+        const { click, field, input, visible } = controls(screen);
+        await click("Zacznij bez konta");
+        await act(async () => screen.update(createElement(Journal, { session, exit() { } })));
+        await click("Dieta");
+        await click("Skanuj kod kreskowy");
+        await act(async () => screen.root.findByType("CameraView").props.onBarcodeScanned({ data: "5900531000010" }));
+        assert.match(field("Nazwa posiłku").props.value, /Serek Wiejski/);
+        await input("Porcja (g)", "200");
+        assert.equal(field("kcal").props.value, "194");
+        await click("Gość");
+        assert.ok(visible("Rejestracja wymaga połączenia z serwerem."));
+        await click("Wróć do trybu gościa");
+        notifications.set("another-app", {});
+        await device.allowAlerts();
+        await device.updateClock(Date.now(), Date.now() + 10000, false, true);
+        assert.ok(notifications.has("fitness-tech.rest"));
+        await device.clearDevice();
+        assert.deepEqual([...notifications.keys()], ["another-app"]);
+        assert.equal(calls, 0);
+        await act(async () => screen.update(createElement(Journal, { key: "demo", session: { ...session, demo: true }, exit() { } })));
+        assert.ok(!controls(screen).button("Gość"));
+        await click("Konto");
+        assert.ok(!visible("Zapisz wpisy gościa"));
+    } finally {
+        await act(async () => screen.unmount());
+    }
+});
+
+test("Rejestracja gościa przenosi wpisy dopiero po kodzie i zgodzie, ponawia ten sam pakiet", async () => {
+    const attempts = [];
+    const base = "https://fitness.example.invalid";
+    const replies = {
+        "/api/privacy/info": { version: "v1" },
+        "/api/privacy/captcha": { id: "ticket", question: "1 + 2" },
+        "/api/auth/register": { challenge: "test" },
+        "/api/auth/verify": { nickname: "Nowy", email: "g@example.invalid", workoutKey: "key", terms: "v1" }
+    };
+    const transport = async (url, init) => {
+        const path = new URL(url).pathname;
+        const body = init.body && JSON.parse(init.body);
+        if (path === "/api/privacy/accept") {
+            attempts.push(body);
+            return Response.json(attempts.length === 1 ? {} : { batchId: body.guest.batchId });
+        }
+        assert.ok(replies[path]);
+        assert.equal(body?.guest, undefined);
+        if (path === "/api/auth/register") assert.equal(init.headers["X-Captcha-Response"], "3");
+        return Response.json(replies[path], { headers: { "Set-Cookie": "JSESSIONID=" + "a".repeat(32) + "; Path=/" } });
+    };
+    const { load } = components({ go: true, platform: "ios", api: base, transport });
+    const { Journal } = load("./Journal");
+    const session = { client: { base }, demo: false };
+    let screen;
+    let next;
+    await act(async () => {
+        screen = create(createElement(Journal, { session, exit() { }, enter: value => { next = value; } }));
+    });
+    try {
+        const { button, click, input, visible } = controls(screen);
+        const enable = async name => {
+            const item = screen.root.findAllByType("Switch").find(s => s.props.accessibilityLabel.startsWith(name));
+            await act(async () => item.props.onValueChange(true));
+        };
+        await click("+ 250 ml");
+        await click("Gość");
+        await click("Wróć do trybu gościa");
+        await click("Dziś");
+        assert.ok(visible("250 / "));
+        await click("Gość");
+        await input("E-mail", "g@example.invalid");
+        await input("Nick (3 do 20 znaków)", "Nowy");
+        await input("Hasło", "Przyklad1!");
+        await input("Powtórz hasło", "Przyklad1!");
+        await enable("Akceptuję");
+        await act(async () => { void button("Wyślij kod").props.onPress(); });
+        await input("1 + 2", "3");
+        await click("Potwierdź");
+        await input("Kod z wiadomości e-mail", "123456");
+        await click("Potwierdź kod");
+        const label = "Zapisz wpisy i otwórz dziennik";
+        assert.ok(button(label).props.disabled);
+        assert.equal(attempts.length, 0);
+        await enable("Wyraźnie");
+        await click(label);
+        assert.equal(next, undefined);
+        await click(label);
+        assert.equal(next.account.nickname, "Nowy");
+        assert.equal(attempts.length, 2);
+        assert.deepEqual(attempts[0], attempts[1]);
+        assert.equal(attempts[0].guest.workoutKey, "key");
+        assert.deepEqual(attempts[0].guest.water.map(w => w.ml), [250]);
+    } finally {
+        await act(async () => screen.unmount());
+    }
+});
