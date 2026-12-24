@@ -11,7 +11,8 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 class ExpoGateway {
@@ -46,10 +47,10 @@ class ExpoGateway {
             }
             var data = json.readTree(response.body()).path("data");
             var ticket = data.isArray() ? data.path(0) : data;
-            return !"DeviceNotRegistered".equals(ticket.path("details").path("error").asText());
+            return !"DeviceNotRegistered".equals(ticket.path("details").path("error").asString());
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
-        } catch (IOException error) {
+        } catch (IOException | JacksonException error) {
             return true;
         }
         return true;

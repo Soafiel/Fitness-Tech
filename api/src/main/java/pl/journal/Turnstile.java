@@ -10,8 +10,8 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 class Turnstile {
@@ -56,7 +56,7 @@ class Turnstile {
 
     boolean valid(JsonNode result, String action, String id) {
         return result != null && result.path("success").isBoolean() && result.path("success").booleanValue()
-                && host.equalsIgnoreCase(result.path("hostname").asText())
-                && action.equals(result.path("action").asText()) && id.equals(result.path("cdata").asText());
+                && host.equalsIgnoreCase(result.path("hostname").asString())
+                && action.equals(result.path("action").asString()) && id.equals(result.path("cdata").asString());
     }
 }

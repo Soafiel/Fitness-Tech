@@ -19,8 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.SessionAttribute;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.ObjectMapper;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
@@ -140,9 +140,9 @@ class PrivacyController {
     void export(@SessionAttribute long owner, HttpServletResponse response) throws IOException {
         response.setContentType("application/json");
         response.setHeader("Content-Disposition", "attachment; filename=Fitness-Tech.json");
-        try (JsonGenerator out = json.getFactory().createGenerator(response.getOutputStream())) {
+        try (JsonGenerator out = json.createGenerator(response.getOutputStream())) {
             out.writeStartObject();
-            out.writeFieldName("account");
+            out.writeName("account");
             out.writeRawValue(db.sql("""
                     SELECT row_to_json(a)::text FROM (SELECT id, email, nickname, admin, blocked, terms_at, terms_version,
                         google_subject IS NOT NULL AS google_linked FROM accounts WHERE id = ?) a
@@ -158,7 +158,8 @@ class PrivacyController {
     }
 
     private void rows(JsonGenerator out, String name, String sql, long owner) throws IOException {
-        out.writeArrayFieldStart(name);
+        out.writeName(name);
+        out.writeStartArray();
         try (var rows = db.sql(sql).param(owner).query(String.class).stream()) {
             var iterator = rows.iterator();
             while (iterator.hasNext()) {

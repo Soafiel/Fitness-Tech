@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -30,7 +30,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
@@ -99,7 +99,7 @@ class ReadinessTest {
         String input = """
                 {"email":"%s","nickname":"Tester%s","password":"Secure-Test-2026","termsVersion":"2026-12-19"}
                 """.formatted(email, email.substring(0, 7));
-        String id = json.readTree(submit("register", input)).get("challenge").asText();
+        String id = json.readTree(submit("register", input)).get("challenge").asString();
         var code = ArgumentCaptor.forClass(String.class);
         verify(mail).send(eq(email), code.capture());
         http.perform(post("/api/auth/verify").header("X-Journal", "1").contentType("application/json")

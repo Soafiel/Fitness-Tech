@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.SessionAttribute;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -50,7 +50,7 @@ class RecipeController {
             @NotNull @Size(min = 1, max = 50) List<@NotNull @Valid Ingredient> ingredients) {
     }
 
-    private String ingredients(Recipe recipe) throws JsonProcessingException {
+    private String ingredients(Recipe recipe) throws JacksonException {
         if (recipe.yieldGrams() < recipe.portions() || recipe.yieldGrams() > 10000 * recipe.portions()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
@@ -63,14 +63,14 @@ class RecipeController {
             try {
                 return new Recipe(row.getLong("id"), row.getString("name"), row.getInt("portions"),
                         row.getDouble("yield_grams"), List.of(json.readValue(row.getString("ingredients"), Ingredient[].class)));
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new IllegalStateException(e);
             }
         }).list();
     }
 
     @PostMapping
-    Recipe create(@SessionAttribute long owner, @RequestBody @Valid Recipe recipe) throws JsonProcessingException {
+    Recipe create(@SessionAttribute long owner, @RequestBody @Valid Recipe recipe) throws JacksonException {
         long id = db.sql("""
                 INSERT INTO recipes(owner, name, portions, yield_grams, ingredients)
                 VALUES (?, ?, ?, ?, CAST(? AS jsonb)) RETURNING id
@@ -81,7 +81,7 @@ class RecipeController {
 
     @PutMapping("/{id}")
     Recipe update(@SessionAttribute long owner, @PathVariable long id, @RequestBody @Valid Recipe recipe)
-            throws JsonProcessingException {
+            throws JacksonException {
         int count = db.sql("""
                 UPDATE recipes SET name = ?, portions = ?, yield_grams = ?, ingredients = CAST(? AS jsonb)
                 WHERE owner = ? AND id = ?

@@ -25,7 +25,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -37,8 +37,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(properties = "SIGNUP_DAILY_LIMIT=2000")
 @AutoConfigureMockMvc
@@ -77,7 +77,7 @@ class DiaryTest {
 
     private String sentCode(String input) throws Exception {
         var code = ArgumentCaptor.forClass(String.class);
-        verify(mail).send(eq(json.readTree(input).get("email").asText()), code.capture());
+        verify(mail).send(eq(json.readTree(input).get("email").asString()), code.capture());
         return code.getValue();
     }
 
@@ -85,7 +85,7 @@ class DiaryTest {
         var result = send("register", input).andExpect(status().isOk()).andExpect(jsonPath("$.code").doesNotExist())
                 .andReturn();
         assertNull(result.getRequest().getSession(false));
-        return json.readTree(result.getResponse().getContentAsString()).get("challenge").asText();
+        return json.readTree(result.getResponse().getContentAsString()).get("challenge").asString();
     }
 
     private String confirmation(String challenge, String code) {
@@ -161,7 +161,7 @@ class DiaryTest {
     void sharesTheLoginBudgetAcrossEmailAndNickname() throws Exception {
         String input = credentials();
         var user = auth("register", input);
-        String nickname = json.readTree(input).get("nickname").asText();
+        String nickname = json.readTree(input).get("nickname").asString();
         String wrong = input.replace(testPassword, "Wrong-Password-1");
         for (int attempt = 0; attempt < 6; attempt++) {
             send("login", attempt % 2 == 0 ? wrong :
@@ -232,7 +232,7 @@ class DiaryTest {
     void checksOneRegistrationFieldWithoutCreatingAnAccount() throws Exception {
         String nick = "Żuk_" + UUID.randomUUID().toString().substring(0, 7);
         String input = credentials(nick);
-        String email = json.readTree(input).get("email").asText();
+        String email = json.readTree(input).get("email").asString();
         String address = json.writeValueAsString(java.util.Map.of("email", email.toUpperCase(java.util.Locale.ROOT)));
         String name = json.writeValueAsString(java.util.Map.of("nickname", nick.toLowerCase(java.util.Locale.ROOT)));
         for (String field : new String[] { address, name }) {
@@ -287,9 +287,9 @@ class DiaryTest {
         String nickname = "Nowy." + suffix;
         var request = change(session, "nickname", credentials(nickname)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").doesNotExist()).andReturn();
-        String id = json.readTree(request.getResponse().getContentAsString()).get("challenge").asText();
+        String id = json.readTree(request.getResponse().getContentAsString()).get("challenge").asString();
         var code = ArgumentCaptor.forClass(String.class);
-        verify(mail).sendNickname(eq(json.readTree(input).get("email").asText()), eq(nickname), code.capture());
+        verify(mail).sendNickname(eq(json.readTree(input).get("email").asString()), eq(nickname), code.capture());
         http.perform(get("/api/auth/me").session(session)).andExpect(jsonPath("$.nickname").value("Łukasz_" + suffix));
         http.perform(get("/api/auth/nickname/pending").session(session)).andExpect(jsonPath("$.challenge").value(id))
                 .andExpect(jsonPath("$.proposed").value(nickname)).andExpect(jsonPath("$.code").doesNotExist());
@@ -314,9 +314,9 @@ class DiaryTest {
         change(session, "nickname", other).andExpect(status().isUnprocessableEntity());
         String target = credentials();
         var result = change(session, "nickname", target).andExpect(status().isOk()).andReturn();
-        String id = json.readTree(result.getResponse().getContentAsString()).get("challenge").asText();
+        String id = json.readTree(result.getResponse().getContentAsString()).get("challenge").asString();
         var code = ArgumentCaptor.forClass(String.class);
-        verify(mail).sendNickname(eq(json.readTree(input).get("email").asText()), anyString(), code.capture());
+        verify(mail).sendNickname(eq(json.readTree(input).get("email").asString()), anyString(), code.capture());
         change(session, "nickname", target).andExpect(status().isTooManyRequests());
         String correct = confirmation(id, code.getValue());
         change(stranger, "nickname/confirm", correct).andExpect(status().isGone());
@@ -329,8 +329,8 @@ class DiaryTest {
         db.sql("UPDATE nickname_changes SET sent_at = now() - interval '61 seconds' WHERE challenge = ?")
                 .param(UUID.fromString(id)).update();
         var next = change(session, "nickname", target).andExpect(status().isOk()).andReturn();
-        String second = json.readTree(next.getResponse().getContentAsString()).get("challenge").asText();
-        verify(mail, times(2)).sendNickname(eq(json.readTree(input).get("email").asText()), anyString(), code.capture());
+        String second = json.readTree(next.getResponse().getContentAsString()).get("challenge").asString();
+        verify(mail, times(2)).sendNickname(eq(json.readTree(input).get("email").asString()), anyString(), code.capture());
         change(session, "nickname/confirm", correct).andExpect(status().isGone());
         db.sql("UPDATE nickname_changes SET sent_at = now() - interval '16 minutes' WHERE challenge = ?")
                 .param(UUID.fromString(second)).update();
@@ -343,7 +343,7 @@ class DiaryTest {
         var session = auth("register", input);
         var other = auth("login", input);
         var result = change(session, "nickname", credentials()).andExpect(status().isOk()).andReturn();
-        String id = json.readTree(result.getResponse().getContentAsString()).get("challenge").asText();
+        String id = json.readTree(result.getResponse().getContentAsString()).get("challenge").asString();
         var code = ArgumentCaptor.forClass(String.class);
         verify(mail).sendNickname(anyString(), anyString(), code.capture());
         String body = """
@@ -388,7 +388,7 @@ class DiaryTest {
                 .param(UUID.fromString(id)).update();
         send("resend", confirmation(id, "000000")).andExpect(status().isOk());
         var code = ArgumentCaptor.forClass(String.class);
-        verify(mail, times(2)).send(eq(json.readTree(input).get("email").asText()), code.capture());
+        verify(mail, times(2)).send(eq(json.readTree(input).get("email").asString()), code.capture());
         auth("verify", confirmation(id, code.getValue()));
     }
 
@@ -421,7 +421,7 @@ class DiaryTest {
             http.perform(post("/api/auth/register").header("X-Journal", "1").contentType("application/json")
                     .content(input.replace(testPassword, password))).andExpect(status().isBadRequest());
         }
-        String email = json.readTree(input).get("email").asText();
+        String email = json.readTree(input).get("email").asString();
         db.sql("INSERT INTO accounts(email, password_hash) VALUES (?, ?)")
                 .params(email, new BCryptPasswordEncoder().encode("legacy-pass")).update();
         MockHttpSession session = auth("login", input.replace(testPassword, "legacy-pass"));
@@ -468,7 +468,7 @@ class DiaryTest {
     @Test
     void resetsPasswordsOnlyOnceAndRevokesSessions() throws Exception {
         String input = credentials();
-        String email = json.readTree(input).get("email").asText();
+        String email = json.readTree(input).get("email").asString();
         var session = auth("register", input);
         send("forgot", credentials()).andExpect(status().isOk());
         send("forgot", input).andExpect(status().isOk());
@@ -594,7 +594,7 @@ class DiaryTest {
         String input = credentials();
         auth("register", input);
         var flow = new GoogleIdentity.Flow("state", "verifier", "nonce", java.time.Instant.now().plusSeconds(60));
-        var identity = new GoogleIdentity.Identity(UUID.randomUUID().toString(), json.readTree(input).get("email").asText(), false);
+        var identity = new GoogleIdentity.Identity(UUID.randomUUID().toString(), json.readTree(input).get("email").asString(), false);
         org.mockito.Mockito.when(google.begin()).thenReturn(flow);
         org.mockito.Mockito.when(google.redirect(flow)).thenReturn("https://accounts.google.com/");
         org.mockito.Mockito.when(google.exchange(flow, "abc")).thenReturn(identity);
@@ -677,7 +677,7 @@ class DiaryTest {
         String login = json.writeValueAsString(java.util.Map.of("login", "  " + nickname.toUpperCase(java.util.Locale.ROOT)
                 + " ", "password", testPassword));
         send("login", login).andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value(json.readTree(input).get("email").asText()));
+                .andExpect(jsonPath("$.email").value(json.readTree(input).get("email").asString()));
         send("login", login.replace(testPassword, testPassword + "x")).andExpect(status().isUnauthorized());
         send("login", input).andExpect(status().isOk());
         db.sql("UPDATE accounts SET blocked = TRUE WHERE nickname = ?").param(nickname).update();

@@ -27,7 +27,7 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpSession;
@@ -37,7 +37,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(properties = { "AI_TOTAL_LIMIT=3", "AI_USER_DAILY_LIMIT=1", "AI_DAILY_LIMIT=3",
         "MAIL_DAILY_LIMIT=2", "MAIL_RECIPIENT_LIMIT=1", "SIGNUP_DAILY_LIMIT=1",
@@ -70,8 +70,8 @@ class ProtectionTest {
                 .header("X-Journal", "1").content(json.writeValueAsBytes(Map.of("action", action))))
                 .andExpect(status().isOk()).andReturn().getResponse();
         var data = json.readTree(response.getContentAsByteArray());
-        var values = data.get("question").asText().split(" [+] ");
-        return new Challenge(data.get("id").asText(), Integer.toString(Integer.parseInt(values[0]) + Integer.parseInt(values[1])));
+        var values = data.get("question").asString().split(" [+] ");
+        return new Challenge(data.get("id").asString(), Integer.toString(Integer.parseInt(values[0]) + Integer.parseInt(values[1])));
     }
 
     private ResultActions send(MockHttpSession session, String path, Object body, Challenge check) throws Exception {
@@ -229,7 +229,7 @@ class ProtectionTest {
         var vision = new PhotoService(json, "fixture", true, "", false);
         var payload = json.valueToTree(vision.payload("jpeg"));
         assertEquals(384, payload.path("max_output_tokens").intValue());
-        assertEquals("low", payload.at("/input/0/content/1/detail").asText());
+        assertEquals("low", payload.at("/input/0/content/1/detail").asString());
         assertFalse(payload.path("store").booleanValue());
         assertFalse(payload.has("tools"));
         String meal = """
@@ -257,7 +257,7 @@ class ProtectionTest {
         }
         String data = http.perform(get("/api/privacy/export").session(first)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertEquals("My plan", json.readTree(data).at("/plans/0/name").asText());
+        assertEquals("My plan", json.readTree(data).at("/plans/0/name").asString());
         assertFalse(data.contains("Other plan"));
         assertFalse(data.contains("password_hash"));
         assertFalse(data.contains("google_subject"));

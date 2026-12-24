@@ -15,8 +15,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 class PhotoService {
@@ -88,12 +89,12 @@ class PhotoService {
             }
             for (var item : json.readTree(response.body()).path("output")) {
                 for (var part : item.path("content")) {
-                    if ("output_text".equals(part.path("type").asText())) {
-                        return parse(json.readTree(part.path("text").asText()));
+                    if ("output_text".equals(part.path("type").asString())) {
+                        return parse(json.readTree(part.path("text").asString()));
                     }
                 }
             }
-        } catch (IOException | IllegalArgumentException error) {
+        } catch (IOException | JacksonException | IllegalArgumentException error) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
@@ -105,8 +106,8 @@ class PhotoService {
     Meal parse(JsonNode node) throws IOException {
         var invalid = new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY);
         if (node == null || !node.path("food").isBoolean() || !node.path("food").booleanValue()
-                || !node.path("name").isTextual() || node.path("name").asText().isBlank()
-                || node.path("name").asText().length() > 100 || !node.path("grams").isIntegralNumber()
+                || !node.path("name").isString() || node.path("name").asString().isBlank()
+                || node.path("name").asString().length() > 100 || !node.path("grams").isIntegralNumber()
                 || !node.path("grams").canConvertToInt() || node.path("grams").asInt() < 1 || node.path("grams").asInt() > 10000) {
             throw invalid;
         }

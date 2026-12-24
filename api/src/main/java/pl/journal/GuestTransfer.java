@@ -9,7 +9,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
@@ -64,7 +64,7 @@ class GuestTransfer {
             @NotNull @Size(max = 1500) List<@NotNull @Valid Measurement> measurements) {
     }
 
-    void save(long owner, HttpSession session, Batch batch) throws JsonProcessingException {
+    void save(long owner, HttpSession session, Batch batch) throws JacksonException {
         if (!Boolean.TRUE.equals(session.getAttribute("registration"))
                 || !batch.workoutKey().equals(session.getAttribute("workoutKey"))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
