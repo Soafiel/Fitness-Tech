@@ -16,3 +16,5 @@ GoogleService-Info.plist
 *.p8
 *.mobileprovision
 credentials.json
+
+.gradle/
