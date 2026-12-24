@@ -1,0 +1,48 @@
+{
+    "name": "fitness-tech-mobile",
+    "version": "1.0.0",
+    "main": "index.ts",
+    "private": true,
+    "scripts": {
+        "start": "expo start --dev-client",
+        "go": "expo start --go",
+        "android": "expo run:android",
+        "ios": "expo run:ios",
+        "check": "tsc --noEmit",
+        "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    },
+    "dependencies": {
+        "@expo-google-fonts/manrope": "^0.4.3",
+        "@expo-google-fonts/source-serif-4": "^0.4.2",
+        "@expo/ui": "~58.2.0",
+        "expo": "58.1.4",
+        "expo-asset": "~58.0.21",
+        "expo-build-properties": "~58.0.12",
+        "expo-camera": "~58.0.15",
+        "expo-constants": "~58.0.16",
+        "expo-crypto": "~58.0.9",
+        "expo-dev-client": "~58.0.23",
+        "expo-file-system": "~58.0.18",
+        "expo-font": "~58.0.12",
+        "expo-image-manipulator": "~58.0.16",
+        "expo-local-authentication": "~58.0.3",
+        "expo-notifications": "~58.1.12",
+        "expo-screen-capture": "~58.0.6",
+        "expo-secure-store": "~58.0.4",
+        "expo-sensors": "~58.0.5",
+        "expo-status-bar": "~58.0.6",
+        "expo-system-ui": "~58.0.7",
+        "expo-widgets": "~58.0.34",
+        "react": "19.3.0",
+        "react-native": "0.88.2",
+        "react-native-health-connect": "5.2.0",
+        "react-native-safe-area-context": "~5.11.1",
+        "react-native-webview": "14.0.1",
+        "react-native-worklets": "0.13.3"
+    },
+    "devDependencies": {
+        "@types/react": "~19.3.1",
+        "react-test-renderer": "19.3.0",
+        "typescript": "~6.0.3"
+    }
+}
