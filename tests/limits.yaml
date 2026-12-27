@@ -1,0 +1,9 @@
+services:
+  api:
+    ports:
+      - "127.0.0.1:18081:8080"
+    extra_hosts:
+      - "api.openai.com:127.0.0.1"
+      - "smtp.gmail.com:127.0.0.1"
+    environment:
+      AI_TEST_ENDPOINT: https://smtp.test:18443/v1/responses

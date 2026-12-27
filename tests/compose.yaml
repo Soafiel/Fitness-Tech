@@ -1,0 +1,13 @@
+services:
+  api:
+    extra_hosts:
+      - "smtp.test:host-gateway"
+    environment:
+      SMTP_HOST: smtp.test
+      SMTP_PORT: "1587"
+      SMTP_USER: sender@example.invalid
+      SMTP_PASSWORD: ${SMTP_TEST_PASSWORD:?Brak testowego hasla SMTP}
+      SMTP_FROM: sender@example.invalid
+      JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/tmp/test-trust.p12 -Djavax.net.ssl.trustStorePassword=changeit
+    volumes:
+      - ${SMTP_TEST_DIR:?Brak katalogu testowego}/trust.p12:/tmp/test-trust.p12:ro
