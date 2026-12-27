@@ -1,0 +1,90 @@
+name: journal
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-journal}
+      POSTGRES_USER: ${DB_USER:-journal}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Utworz plik .env i ustaw DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-journal} -d ${DB_NAME:-journal}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./api
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      MOBILE_PUSH_ENABLED: ${MOBILE_PUSH_ENABLED:-false}
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
+      AI_ENABLED: ${AI_ENABLED:-false}
+      AI_TOTAL_LIMIT: ${AI_TOTAL_LIMIT:-0}
+      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-10}
+      AI_USER_DAILY_LIMIT: ${AI_USER_DAILY_LIMIT:-2}
+      MAIL_DAILY_LIMIT: ${MAIL_DAILY_LIMIT:-50}
+      MAIL_RECIPIENT_LIMIT: ${MAIL_RECIPIENT_LIMIT:-5}
+      SIGNUP_DAILY_LIMIT: ${SIGNUP_DAILY_LIMIT:-20}
+      CAPTCHA_MODE: ${CAPTCHA_MODE:-local}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      OPERATOR_NAME: ${OPERATOR_NAME:-}
+      OPERATOR_ADDRESS: ${OPERATOR_ADDRESS:-}
+      PRIVACY_EMAIL: ${PRIVACY_EMAIL:-}
+      BACKUP_POLICY: ${BACKUP_POLICY:-}
+      TRANSFER_POLICY: ${TRANSFER_POLICY:-}
+      DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-journal}
+      DB_USER: ${DB_USER:-journal}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      PRIVATE_SIGNUP: ${PRIVATE_SIGNUP:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/auth/me"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+
+  analytics:
+    build: ./analytics
+    environment:
+      OFF_USER_AGENT: ${OFF_USER_AGENT:-Fitness-Tech/1.0 (http://localhost:8080)}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/engine/health')"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  web:
+    build:
+      context: ./web
+      args:
+        PUBLIC_URL: ${APP_URL:-http://localhost:${WEB_PORT:-8080}}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+      analytics:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+    name: ${DB_VOLUME:-journal_pgdata}
