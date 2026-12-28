@@ -1,0 +1,181 @@
+{
+    "uid": "fitness-api",
+    "schemaVersion": 39,
+    "title": "Fitness-Tech API",
+    "version": 1,
+    "refresh": "30s",
+    "time": {
+        "from": "now-3h",
+        "to": "now"
+    },
+    "panels": [
+        {
+            "id": 1,
+            "title": "Spring Boot availability",
+            "type": "timeseries",
+            "datasource": {
+                "type": "prometheus",
+                "uid": "fitness"
+            },
+            "gridPos": {
+                "x": 0,
+                "y": 0,
+                "w": 12,
+                "h": 8
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "expr": "up{job=\"fitness-api\"}",
+                    "legendFormat": "Spring Boot availability"
+                }
+            ],
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "short"
+                },
+                "overrides": []
+            }
+        },
+        {
+            "id": 2,
+            "title": "HTTP requests per second",
+            "type": "timeseries",
+            "datasource": {
+                "type": "prometheus",
+                "uid": "fitness"
+            },
+            "gridPos": {
+                "x": 12,
+                "y": 0,
+                "w": 12,
+                "h": 8
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "expr": "sum(rate(http_server_requests_seconds_count{job=\"fitness-api\"}[5m]))",
+                    "legendFormat": "HTTP requests per second"
+                }
+            ],
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "reqps"
+                },
+                "overrides": []
+            }
+        },
+        {
+            "id": 3,
+            "title": "Mean response time",
+            "type": "timeseries",
+            "datasource": {
+                "type": "prometheus",
+                "uid": "fitness"
+            },
+            "gridPos": {
+                "x": 0,
+                "y": 8,
+                "w": 12,
+                "h": 8
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "expr": "sum(rate(http_server_requests_seconds_sum{job=\"fitness-api\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{job=\"fitness-api\"}[5m])), 0.000001)",
+                    "legendFormat": "Mean response time"
+                }
+            ],
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "s"
+                },
+                "overrides": []
+            }
+        },
+        {
+            "id": 4,
+            "title": "Server errors per second",
+            "type": "timeseries",
+            "datasource": {
+                "type": "prometheus",
+                "uid": "fitness"
+            },
+            "gridPos": {
+                "x": 12,
+                "y": 8,
+                "w": 12,
+                "h": 8
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "expr": "sum(rate(http_server_requests_seconds_count{job=\"fitness-api\",status=~\"5..\"}[5m])) or vector(0)",
+                    "legendFormat": "Server errors per second"
+                }
+            ],
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "reqps"
+                },
+                "overrides": []
+            }
+        },
+        {
+            "id": 5,
+            "title": "Heap usage",
+            "type": "timeseries",
+            "datasource": {
+                "type": "prometheus",
+                "uid": "fitness"
+            },
+            "gridPos": {
+                "x": 0,
+                "y": 16,
+                "w": 12,
+                "h": 8
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "expr": "sum(jvm_memory_used_bytes{job=\"fitness-api\",area=\"heap\"})",
+                    "legendFormat": "Heap usage"
+                }
+            ],
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "bytes"
+                },
+                "overrides": []
+            }
+        },
+        {
+            "id": 6,
+            "title": "Active database connections",
+            "type": "timeseries",
+            "datasource": {
+                "type": "prometheus",
+                "uid": "fitness"
+            },
+            "gridPos": {
+                "x": 12,
+                "y": 16,
+                "w": 12,
+                "h": 8
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "expr": "sum(hikaricp_connections_active{job=\"fitness-api\"})",
+                    "legendFormat": "Active database connections"
+                }
+            ],
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "short"
+                },
+                "overrides": []
+            }
+        }
+    ]
+}

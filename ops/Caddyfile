@@ -1,0 +1,21 @@
+{
+    servers {
+        protocols h1
+        timeouts {
+            read_header 10s
+            read_body 30s
+            idle 60s
+        }
+    }
+}
+
+{$DOMAIN} {
+    encode gzip
+    header Strict-Transport-Security "max-age=31536000"
+    header -Server
+    @private path /v3/* /swagger-ui* /actuator* /engine/openapi.json
+    respond @private 404
+    reverse_proxy web:80 {
+        header_up X-Real-IP {remote_host}
+    }
+}
