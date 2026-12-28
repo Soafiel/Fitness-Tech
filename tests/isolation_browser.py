@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
 
-from browser import Diary
+from browser import Diary, wait_for_storage
 from smtp_test import TestSender
 
 
@@ -46,7 +46,8 @@ def register(diary, sender):
     diary.fill("Ćwiczenie", exercise)
     diary.click("Dodaj serię")
     diary.visible(exercise)
-    diary.page.wait_for_function(
+    wait_for_storage(
+        diary.page,
         "name => sessionStorage.getItem('workout')?.includes(name)", arg=exercise
     )
     return [nickname, email, exercise]
@@ -181,7 +182,8 @@ def switch_accounts(context, sender):
     other.click("Trening")
     other.visible(first[-1])
     other.fill("Ćwiczenie", first[-1])
-    second_tab.wait_for_function(
+    wait_for_storage(
+        second_tab,
         "name => sessionStorage.getItem('workout')?.includes(name)", arg=first[-1]
     )
     diary.click("Wyloguj")
@@ -215,8 +217,13 @@ def switch_accounts(context, sender):
     assert page.evaluate("localStorage.getItem('journal-logout-pending') === '1'")
     public_cache(page, both)
     no_offline_data(page)
+    # Chromium 151 can report online after a reload while Playwright still
+    # blocks requests. In that case restoring the network emits no event.
+    already_online = page.evaluate("navigator.onLine")
     context.set_offline(False)
-    page.wait_for_function("!localStorage.getItem('journal-logout-pending')")
+    if already_online:
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+    wait_for_storage(page, "() => !localStorage.getItem('journal-logout-pending')")
     assert page.request.get(address + "/api/auth/me").json() == {}
     for tab in (page, second_tab):
         tab.reload()

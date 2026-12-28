@@ -2,10 +2,20 @@ import json
 import os
 import re
 import uuid
+from time import monotonic
 
 from playwright.sync_api import Page, expect, sync_playwright
 
 from smtp_test import TestSender
+
+
+def wait_for_storage(page: Page, predicate: str, arg=None, *, timeout=30):
+    # Poll from Python. wait_for_function uses eval in the page, blocked by our CSP.
+    deadline = monotonic() + timeout
+    while not page.evaluate(predicate, arg):
+        if monotonic() >= deadline:
+            raise AssertionError(f"Storage condition not met after {timeout}s: {predicate}")
+        page.wait_for_timeout(100)
 
 
 class Diary:
@@ -80,7 +90,7 @@ class Diary:
         settings.check()
         offline.click()
         expect(offline).to_be_checked()
-        self.page.wait_for_function("localStorage.getItem('journal-offline') === 'yes'")
+        wait_for_storage(self.page, "() => localStorage.getItem('journal-offline') === 'yes'")
         self.click("Zamknij")
 
     def forget_storage(self):
@@ -90,7 +100,8 @@ class Diary:
         offline = self.page.get_by_label("Pobierz aplikację do pracy offline")
         offline.click()
         expect(offline).not_to_be_checked()
-        self.page.wait_for_function(
+        wait_for_storage(
+            self.page,
             "async () => !(await caches.keys()).some(key => key.startsWith('journal-'))"
         )
         assert self.page.evaluate("localStorage.length") == 0

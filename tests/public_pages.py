@@ -5,7 +5,7 @@ from xml.etree import ElementTree
 
 from playwright.sync_api import expect, sync_playwright
 
-from browser import Diary
+from browser import Diary, wait_for_storage
 
 
 def discovery(page, base):
@@ -162,7 +162,7 @@ def run():
         offline = page.get_by_label("Pobierz aplikację do pracy offline")
         offline.click()
         expect(offline).to_be_checked(timeout=30000)
-        page.wait_for_function("localStorage.getItem('journal-offline') === 'yes'")
+        wait_for_storage(page, "() => localStorage.getItem('journal-offline') === 'yes'", timeout=6.5)
         page.context.set_offline(True)
         for path, title in [
             ("terms", "Regulamin"),
