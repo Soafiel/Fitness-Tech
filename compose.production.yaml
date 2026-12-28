@@ -1,0 +1,61 @@
+services:
+  db:
+    restart: unless-stopped
+  api:
+    restart: unless-stopped
+    environment:
+      COOKIE_SECURE: "true"
+      PRIVATE_SIGNUP: "true"
+      CAPTCHA_MODE: turnstile
+      APP_URL: https://${DOMAIN:?Ustaw DOMAIN}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:?Ustaw TURNSTILE_SITE_KEY}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:?Ustaw TURNSTILE_SECRET_KEY}
+      OPERATOR_NAME: ${OPERATOR_NAME:?Ustaw OPERATOR_NAME}
+      OPERATOR_ADDRESS: ${OPERATOR_ADDRESS:?Ustaw OPERATOR_ADDRESS}
+      PRIVACY_EMAIL: ${PRIVACY_EMAIL:?Ustaw PRIVACY_EMAIL}
+      BACKUP_POLICY: ${BACKUP_POLICY:?Ustaw BACKUP_POLICY}
+      TRANSFER_POLICY: ${TRANSFER_POLICY:?Ustaw TRANSFER_POLICY}
+      AI_ENABLED: "false"
+      AI_TOTAL_LIMIT: "0"
+      OPENAI_API_KEY: ""
+      SPRINGDOC_API_DOCS_ENABLED: "false"
+      SPRINGDOC_SWAGGER_UI_ENABLED: "false"
+  analytics:
+    restart: unless-stopped
+  web:
+    build:
+      args:
+        PUBLIC_URL: https://${DOMAIN:?Ustaw DOMAIN}
+    restart: unless-stopped
+    networks:
+      default:
+      edge:
+        ipv4_address: 172.30.91.3
+    volumes:
+      - ./ops/real-ip.conf:/etc/nginx/conf.d/real-ip.conf:ro
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Ustaw DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./ops/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - proxy_config:/config
+    networks:
+      edge:
+        ipv4_address: 172.30.91.2
+    depends_on:
+      web:
+        condition: service_healthy
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.91.0/28
+volumes:
+  certificates:
+  proxy_config:
