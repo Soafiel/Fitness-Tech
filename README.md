@@ -2,16 +2,16 @@
 
 Fitness-Tech to dziennik treningów siłowych i diety na komputer i telefon.
 
-- **Trening** — planowanie ćwiczeń, zapis serii i pomiar czasu przerw.
+- **Trening** — plany i historia z filtrem rodzaju treningu (FBW, góra, dół, push, pull, nogi, inny), zapis serii i pomiar przerw.
 - **Analiza siły** — szacowanie maksymalnego ciężaru na jedno powtórzenie (1RM), wykrywanie stagnacji i dobór obciążeń na podstawie wyników i zmęczenia.
 - **Dieta** — skanowanie kodów kreskowych, własne przepisy i dzienny bilans kalorii, białka, tłuszczów i węglowodanów.
-- **Aktywne kalorie** — [kroki](https://pubmed.ncbi.nlm.nih.gov/30654810/) z telefonu lub wpisane ręcznie i szacunki dla każdego ćwiczenia. Suma serii pomija przerwy. Wynik według czasu obejmuje cały trening. Nie dodajemy tych wyników do siebie ani do celu diety.
+- **Aktywność** — [kroki](https://pubmed.ncbi.nlm.nih.gov/30654810/), cztery poziomy intensywności, podsumowanie z rekordami i tygodniowe wykresy. Odczyty z telefonu pozostają na urządzeniu.
 
-Dla [8 ćwiczeń](https://doi.org/10.1371/journal.pone.0181311) używamy masy ciała, liczby powtórzeń, szacowanego tempa i obciążenia względem 1RM. Interpolacja w zakresie 12–80% i skalowanie według masy to założenia aplikacji. Powyżej 80% stosujemy pułap 80%. Przy braku danych korzystamy z [MET](https://pacompendium.com/conditioning-exercise/) i 4 s na powtórzenie.
+Kalorie aktywne to szacunek ponad spoczynek. Dla [8 ćwiczeń](https://doi.org/10.1371/journal.pone.0181311) przybliżamy koszt serii według masy i 12–80% 1RM. W pozostałych przypadkach zakładamy 4 s na powtórzenie i [wartości MET](https://pacompendium.com/conditioning-exercise/) zależne od ruchu i intensywności. RDL traktujemy jak martwy ciąg. Czas poza seriami liczymy jako [stanie](https://pacompendium.com/inactivity/), [lekki ruch](https://pacompendium.com/occupation/) lub [wolny marsz](https://pacompendium.com/walking/).
 
 ## Wygląd aplikacji
 
-Na ekranie **Dziś** widać plan treningu, ostatnie rekordy, bilans kalorii i ilość wypitej wody. W zakładce **Postępy** można porównać wyniki siłowe i zmiany masy ciała na wykresach.
+Na ekranie **Dziś** widać plan, wykonane ćwiczenia, ciężary, powtórzenia, spalone kalorie, dietę i wodę. W zakładce **Postępy** można porównać wyniki siłowe i zmiany masy ciała na wykresach.
 
 Na komputerze panel ma dwie kolumny i górne menu. Na telefonie widoki są jednokolumnowe, z nawigacją na dole. Do wyboru są dwa motywy — jasny z czerwonymi akcentami i ciemnozielony.
 
