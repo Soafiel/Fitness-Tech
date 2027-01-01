@@ -145,3 +145,18 @@ test("Przeniesienie zachowuje daty i zakończone serie, domyka tylko aktywny tre
     assert.deepEqual(batch.schedule, history.schedule);
     assert.deepEqual(batch.meals, history.meals);
 });
+
+test("Historia filtruje dni i serie według rodzaju treningu", async () => {
+    const day = "2026-03-16";
+    const next = "2026-03-10";
+    const row = { day, workoutType: "PULL", exercise: "Row" };
+    const client = createClient(endpoint, async url => {
+        const { pathname, searchParams } = new URL(url);
+        assert.equal(searchParams.get("workoutType"), "PULL");
+        if (pathname === "/api/workout-days") return reply([day, next]);
+        assert.equal(pathname, "/api/sets");
+        assert.equal(searchParams.get("from"), day);
+        return reply([row]);
+    }, async () => "");
+    assert.deepEqual(await client.workoutHistory(day, "PULL"), { sets: [row], next });
+});
