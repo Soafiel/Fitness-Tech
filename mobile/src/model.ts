@@ -1,7 +1,7 @@
 export type Account = { nickname: string; email: string; consent: string; terms: string; workoutKey: string };
 export type Exercise = { exercise: string; kg: number; reps: number; sets: number };
 export type Plan = { id: number; name: string; exercises: Exercise[] };
-export type Entry = Omit<Exercise, "sets"> & { day: string; workoutId: string; durationSeconds?: number };
+export type Entry = Omit<Exercise, "sets"> & { id?: number; rir?: number | null; testedMax?: boolean; day: string; workoutId: string; durationSeconds?: number };
 export type Portion = {
     name: string;
     grams: number;
@@ -16,7 +16,7 @@ export type Portion = {
     fiber?: number | null;
 };
 export type Meal = Portion & { day: string; source: "manual" | "barcode" | "ai" | "catalog"; category: string; eatenAt: string };
-export type Diary = { plans: Plan[]; target: number; sets: Entry[]; meals: Meal[]; water: number; booked: number[] };
+export type Diary = { weightKg?: number; plans: Plan[]; target: number; sets: Entry[]; meals: Meal[]; water: number; booked: number[] };
 export type GuestHistory = {
     sets: Entry[];
     meals: Meal[];

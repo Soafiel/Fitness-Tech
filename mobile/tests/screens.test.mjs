@@ -30,6 +30,7 @@ function components({ go = false, platform = "android", api = "", transport = fe
         "../../web/public/data/produkty-pl.tsv": new URL("../../web/public/data/produkty-pl.tsv", import.meta.url),
         "expo-sensors": {
             Pedometer: {
+                getPermissionsAsync: async () => ({ granted: true }),
                 isAvailableAsync: async () => true,
                 requestPermissionsAsync: async () => ({ granted: true }),
                 getStepCountAsync: async () => ({ steps: 1423 })
@@ -76,10 +77,11 @@ function components({ go = false, platform = "android", api = "", transport = fe
             throw new Error("Niedostępny moduł " + id);
         }
         if (mocks[id]) return mocks[id];
+        if (id === "./profiles.json") return external("../../web/src/energy/profiles.json");
         if (!id.startsWith(".")) return external(id);
         const key = id.replace(/\.tsx?$/, "");
         if (cache.has(key)) return cache.get(key);
-        const extension = ["./model", "./device", "./client", "./catalogue"].includes(key) ? ".ts" : ".tsx";
+        const extension = ["./model", "./device", "./client", "./catalogue", "../../web/src/energy/estimate", "../../web/src/energy/sets"].includes(key) ? ".ts" : ".tsx";
         const fileName = fileURLToPath(new URL("../src/" + key + extension, import.meta.url));
         const source = ts.transpileModule(readFileSync(fileName, "utf8"), {
             fileName, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX }
@@ -139,7 +141,8 @@ test("Seria z własnego planu, powiadomienie, pauza, powrót z diety i zakończe
         await click("Trening");
         await click("Ułóż własny plan");
         await input("Nazwa planu", "Mój plan A");
-        await input("Ćwiczenie", "Wyciskanie");
+        await input("Ćwiczenie", "wycis");
+        await click("Wyciskanie na ławce");
         await input("Ciężar (kg)", "60");
         await input("Powtórzenia", "8");
         await click("Dodaj ćwiczenie do planu");
@@ -147,7 +150,7 @@ test("Seria z własnego planu, powiadomienie, pauza, powrót z diety i zakończe
         await click("Mój plan A");
         await click("Zaplanuj na dziś");
         assert.ok(visible("Dziś · Mój plan A"));
-        await click("Wyciskanie · 3 × 8 · 60 kg");
+        await click("Wyciskanie na ławce · 3 × 8 · 60 kg");
         assert.equal(field("Ciężar (kg)").props.keyboardType, "decimal-pad");
         assert.equal(field("Powtórzenia").props.keyboardType, "number-pad");
         await input("Ciężar (kg)", "62,5");
@@ -162,11 +165,21 @@ test("Seria z własnego planu, powiadomienie, pauza, powrót z diety i zakończe
         await click("Dieta");
         assert.ok(visible("Przerwa 01:"));
         await click("Trening");
-        await click("Zakończ trening");
+        const realNow = Date.now;
+        const finishTime = clocks.at(-1).start + 3600000;
+        try {
+            Date.now = () => finishTime;
+            await click("Zakończ trening");
+        } finally {
+            Date.now = realNow;
+        }
         assert.deepEqual(clocks.at(-1), { start: 0, end: 0 });
         assert.equal(notifications.size, 0);
         await click("Dziś");
         assert.ok(visible("Wykonane serie · 1"));
+        await input("Waga do obliczeń (kg)", "80");
+        assert.ok(visible("Siłownia · 60 min") && visible("≈ 200 kcal"));
+        assert.ok(visible("Suma serii · ≈ 4 kcal") && visible("% 1RM"));
     } finally {
         await act(async () => screen.unmount());
     }
@@ -300,6 +313,34 @@ test("Rejestracja gościa przenosi wpisy dopiero po kodzie i zgodzie, ponawia te
         assert.deepEqual(attempts[0], attempts[1]);
         assert.equal(attempts[0].guest.workoutKey, "key");
         assert.deepEqual(attempts[0].guest.water.map(w => w.ml), [250]);
+    } finally {
+        await act(async () => screen.unmount());
+    }
+});
+
+test("Kroki z telefonu, ręczna korekta i aktywne kalorie pozostają oddzielne od diety", async () => {
+    const { load } = components({ go: true, platform: "ios" });
+    const { Journal } = load("./Journal");
+    const session = { client: { base: "" }, demo: false };
+    let screen;
+    await act(async () => { screen = create(createElement(Journal, { session, exit() { } })); });
+    try {
+        const { click, input, visible } = controls(screen);
+        await input("Waga do obliczeń (kg)", "85");
+        await click("Włącz: Kroki z iPhone’a");
+        assert.ok(visible("Kroki · 1423"));
+        assert.ok(visible("≈ 40 kcal"));
+        await input("Kroki dzisiaj", "10000");
+        await input("Trening siłowy (min)", "60");
+        assert.ok(visible("≈ 283 kcal") && visible("≈ 213 kcal"));
+        const toggle = screen.root.findByType("Switch");
+        await act(async () => toggle.props.onValueChange(true));
+        assert.ok(visible("≈ 425 kcal"));
+        await input("Kroki dzisiaj", "");
+        assert.ok(visible("Kroki · 1423"));
+        await click("Dieta");
+        await click("Dziś");
+        assert.ok(visible("≈ 425 kcal") && visible("Dieta0 kcal"));
     } finally {
         await act(async () => screen.unmount());
     }

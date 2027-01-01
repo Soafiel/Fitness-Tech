@@ -1,3 +1,4 @@
+import type { Rates } from "../../web/src/energy/sets.ts";
 import { fromCatalogue, localDay, searchCatalogue, sessionCookie } from "./model.ts";
 import type { Account, Diary, Entry, GuestBatch, Meal, Plan, Portion } from "./model.ts";
 
@@ -90,16 +91,18 @@ export function createClient(base: string, transport: Transport, prompt: Prompt,
             await pending;
         },
         diary: async (day = localDay()): Promise<Diary> => {
-            const [start, sets, meals, water, calendar] = await Promise.all([
-                call<{ plans: Plan[]; goals: { waterMl: number } }>("/api/start"),
+            const [start, sets, meals, water, overview] = await Promise.all([
+                call<{ plans: Plan[]; goals: { waterMl: number; body?: { weightKg: number } | null } }>("/api/start"),
                 rows<Entry>("sets", day), rows<Meal>("meals", day), rows<{ ml: number }>("water", day),
-                call<{ day: string; planId: number }[]>("/api/schedule")
+                call<{ weights: { kg: number }[]; schedule: { planId: number }[] }>("/api/overview?day=" + day)
             ]);
             return {
                 plans: start.plans, target: start.goals.waterMl, sets, meals, water: water.reduce((s, row) => s + row.ml, 0),
-                booked: calendar.filter(item => item.day === day).map(item => item.planId)
+                weightKg: overview.weights[0]?.kg ?? start.goals.body?.weightKg,
+                booked: overview.schedule.map(item => item.planId)
             };
         },
+        energy: (day: string) => call<Rates>("/api/energy?days=" + day),
         book: (planId: number, day: string) => call("/api/schedule", { day, planId }),
         addPlan: (plan: Omit<Plan, "id">) => call<Plan>("/api/plans", plan),
         addSet: (entry: Entry) => call<Entry>("/api/sets", entry),

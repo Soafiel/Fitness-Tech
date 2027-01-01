@@ -114,6 +114,7 @@ test("Stronicowanie dziennika i oddzielny status skanera AI", async () => {
         paths.push(path);
         if (path === "/api/start") return reply({ plans: [], goals: { waterMl: 1800 } });
         if (path === "/api/photo") return reply({ enabled: false });
+        if (path === "/api/overview") return reply({ weights: [{ kg: 73.5 }], schedule: [{ planId: 7 }] });
         if (path === "/api/water") return reply([{ ml: 200 }, { ml: 300 }]);
         if (path === "/api/sets") return reply(url.includes("beforeId=1") ? [{ id: 0 }] :
             Array.from({ length: 500 }, (_, i) => ({ id: 500 - i })));
@@ -123,6 +124,8 @@ test("Stronicowanie dziennika i oddzielny status skanera AI", async () => {
     assert.equal(day.sets.length, 501);
     assert.equal(day.water, 500);
     assert.equal(day.target, 1800);
+    assert.equal(day.weightKg, 73.5);
+    assert.deepEqual(day.booked, [7]);
     assert.equal(await client.photoEnabled(), false);
     assert.equal(paths.filter(path => path === "/api/photo").length, 1);
     assert.ok(!paths.includes("/api/privacy/captcha"));

@@ -1,3 +1,5 @@
+import { SetCalories } from "./ActiveCalories";
+import { setEnergy, suggestions, type Rates } from "../../web/src/energy/sets";
 import { useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import type { Diary, Exercise, Plan } from "./model";
@@ -6,6 +8,8 @@ import { Button, Field, Label, Section, styles, useColors } from "./ui";
 
 type Props = {
     diary: Diary;
+    rates?: Rates;
+    bodyKg: number | null;
     active: boolean;
     busy: boolean;
     run: (action: () => Promise<void>) => void;
@@ -20,7 +24,7 @@ function readName(value: string) {
     return value.trim();
 }
 
-export function Training({ diary, active, busy, run, log, save, finish, book }: Props) {
+export function Training({ diary, rates, bodyKg, active, busy, run, log, save, finish, book }: Props) {
     const c = useColors();
     const [creating, setCreating] = useState(false);
     const [title, setTitle] = useState("");
@@ -109,6 +113,8 @@ export function Training({ diary, active, busy, run, log, save, finish, book }: 
             {!picking && <>
                 {plan ? <Label kind="bold">{exercise}</Label> :
                     <Field label="Ćwiczenie" value={exercise} onChangeText={setExercise} maxLength={80} />}
+                {!plan && suggestions(exercise).map(name =>
+                    <Button key={name} small label={name} onPress={() => setExercise(name)} />)}
                 {previous && <Label kind="muted">Ostatnio dzisiaj · {previous.kg} kg × {previous.reps}</Label>}
                 <View style={styles.row}>
                     <View style={styles.main}>
@@ -123,6 +129,8 @@ export function Training({ diary, active, busy, run, log, save, finish, book }: 
             </>}
             {active && !creating && <Button label="Zakończ trening" disabled={busy} onPress={() => run(finish)} />}
             {!creating && diary.sets.length > 0 && <Section title="Dzisiejsze serie">
+                {bodyKg ? <SetCalories energy={setEnergy(diary.sets, bodyKg, rates)} />
+                    : <Label kind="muted">Wpisz wagę na ekranie Dziś, aby oszacować kalorie.</Label>}
                 {diary.sets.map((entry, index) => <Label key={index}>{entry.exercise} · {entry.kg} kg × {entry.reps}</Label>)}
             </Section>}
         </ScrollView>

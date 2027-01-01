@@ -1,3 +1,6 @@
+import { approx, setEnergy, type Rates } from "../../web/src/energy/sets";
+import { ActiveCalories } from "./ActiveCalories";
+import { estimate, inputsFor, type ActivityInput } from "../../web/src/energy/estimate";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Keyboard, Linking, Platform, Vibration, View } from "react-native";
@@ -45,7 +48,22 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
     const [locked, setLocked] = useState(false);
     const [foreground, setForeground] = useState(true);
     const [push, setPush] = useState({ enabled: false, subscribed: false });
-    const [steps, setSteps] = useState<number | null>(null);
+    const [reading, setReading] = useState<{ day: string; count: number | null }>();
+    const steps = settings.steps && reading?.day === day ? reading.count : null;
+    const [activity, setActivity] = useState<ActivityInput>();
+    const draft = inputsFor(day, activity);
+    const [rates, setRates] = useState<Rates>();
+    useEffect(() => {
+        if (!account || !diary.sets.length || locked || !foreground) return;
+        let cancelled = false;
+        client.energy(day).then(data => {
+            if (!cancelled) setRates(data);
+        }).catch(error => {
+            if (!cancelled && error instanceof Expired) exit();
+            // The local model also works when analytics is unavailable.
+        });
+        return () => { cancelled = true; };
+    }, [client, day, diary.sets, account, locked, foreground]);
     const [ai, setAi] = useState(false);
     const [workout, setWorkout] = useState<Workout>();
     const [now, setNow] = useState(Date.now);
@@ -119,7 +137,7 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
         let stopped = false;
         async function read() {
             const result = await countSteps(false).catch(() => null);
-            if (!stopped) setSteps(result);
+            if (!stopped) setReading({ day, count: result });
         }
         void read();
         const timer = setInterval(read, 60000);
@@ -153,7 +171,7 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
     }, [workout, now]);
 
     async function change(key: keyof Settings, value: boolean) {
-        if (key === "steps") setSteps(value ? await countSteps(true) : null);
+        if (key === "steps") setReading(value ? { day, count: await countSteps(true) } : undefined);
         if (value && (["rest", "training", "water"].includes(key) || (key === "clock" && Platform.OS === "android"))) {
             await allowAlerts();
         }
@@ -185,8 +203,15 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
         if (account) await client.finish(workout.id, workout.day, duration);
         if (guest) history.current.sets = history.current.sets.map(row => row.workoutId === workout.id
             ? { ...row, durationSeconds: duration } : row);
+        generation.current++;
+        setDiary(d => ({ ...d, sets: d.sets.map(row => row.workoutId === workout.id
+            ? { ...row, durationSeconds: duration } : row) }));
+        const { lifting, kg } = estimate({ ...draft, minutes: "" }, diary.weightKg, duration);
+        const energy = setEnergy(diary.sets, kg, rates, diary.sets.filter(s => s.workoutId === workout.id));
         setWorkout(undefined);
-        Alert.alert("Trening zakończony", "Czas treningu · " + time(duration));
+        Alert.alert("Trening zakończony", "Czas treningu · " + time(duration)
+            + (energy ? "\nSuma serii bez przerw · " + approx(energy.total)
+                : lifting == null ? "" : "\nAktywne kalorie · ≈ " + lifting + " kcal"));
     }
 
     async function water(ml: number) {
@@ -259,11 +284,12 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
                     </View>)}
                 </View>
             </Section>
-            {settings.steps && <Section title="Kroki">
-                <Label>{steps ?? "Brak danych. Sprawdź dostęp w ustawieniach zdrowia."}</Label>
-            </Section>}
+            <ActiveCalories key={day} rates={rates} diary={diary} draft={draft} change={setActivity} sensor={steps}
+                source={options.steps} enabled={settings.steps} busy={busy}
+                enable={showOption("steps", !!account) ? () => run(() => change("steps", true)) : undefined} />
             {account && <Button small label="Odśwież dane" disabled={busy} onPress={() => run(reload)} />}
-        </Page> : tab === 1 ? <Training active={!!workout} diary={diary} busy={busy} run={run}
+        </Page> : tab === 1 ? <Training rates={rates} bodyKg={estimate(draft, diary.weightKg, 0).kg}
+            active={!!workout} diary={diary} busy={busy} run={run}
             book={async planId => {
                 if (account) await client.book(planId, day);
                 if (guest) history.current.schedule.push({ planId, day });
