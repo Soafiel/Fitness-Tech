@@ -3295,3 +3295,62 @@ footer.policies a {
         display: none;
     }
 }
+
+.active-energy .energy-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 12px 16px;
+    margin: 14px 0;
+}
+
+.active-energy label {
+    min-width: 0;
+    font-size: 14px;
+}
+
+.active-energy .energy-result {
+    border-block: 1px solid var(--line);
+    padding-block: 12px;
+}
+
+.energy-result b {
+    color: var(--accent);
+    font-size: clamp(17px, 2vw, 23px);
+}
+
+.active-energy details {
+    margin-top: 10px;
+    font-size: 14px;
+    color: var(--muted);
+}
+
+.active-energy details p {
+    margin-top: 8px;
+}
+
+@media (max-width: 410px) {
+    .active-energy .energy-grid:not(.energy-result) {
+        grid-template-columns: 1fr;
+    }
+}
+
+.set-calories {
+    margin-top: 16px;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+}
+
+.set-calories .row {
+    margin: 10px 0;
+    overflow-wrap: anywhere;
+}
+
+.set-calories .row b {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.set-calories small {
+    display: block;
+}

@@ -1,3 +1,4 @@
+import { profileNames } from "./energy/sets";
 import { t } from "./i18n";
 export type Exercise = {
     exercise: string;
@@ -115,7 +116,8 @@ export const empty: Diary = { measurements: [], recipes: [], weights: [], schedu
 
 export const exercises = [
     "Wyciskanie na ławce", "Przysiad ze sztangą", "Martwy ciąg", "Wiosłowanie sztangą",
-    "Wyciskanie nad głowę", "Uginanie ramion", "Hip thrust", "Wykroki z hantlami"
+    "Wyciskanie nad głowę", "Uginanie ramion", "Hip thrust", "Wykroki z hantlami",
+    ...profileNames.slice(2)
 ];
 
 export const first: Exercise = { get exercise() { return t(exercises[0]); }, kg: 20, reps: 8, sets: 3 };

@@ -626,16 +626,22 @@ class Diary:
         expect(self.page.locator(".dashboard .daily-macros")).to_be_visible()
         self.page.remove_listener("request", capture)
         assert sorted(path.split("?")[0] for path in requests) == [
+            "energy",
             "meals",
             "overview",
+            "sets",
             "start",
             "water",
         ]
         assert all(
             "from=" in path and "to=" in path
             for path in requests
-            if path.startswith(("water", "meals"))
+            if path.startswith(("water", "meals", "sets"))
         )
+        energy_path = next(path for path in requests if path.startswith("energy?days="))
+        energy = self.page.request.get(self.page.url + "api/" + energy_path)
+        assert energy.ok and any(item["perKg"] > 0 for item in energy.json().values())
+        expect(self.page.locator(".active-energy .set-calories")).to_contain_text("Suma serii")
         self.click("Trening")
         self.visible("Wyciskanie na ławce")
         self.page.reload()

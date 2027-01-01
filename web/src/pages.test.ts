@@ -29,6 +29,7 @@ it("reconstructs complete sessions when a page ends within a workout", async () 
     }));
     const requests = fixture((path, params) => {
         if (path === "/api/workout-days") return days;
+        if (path === "/api/energy") return { 503: { method: "profile", perKg: 0.1 } };
         expect(params.get("from")).toBe(days[7]);
         expect(params.get("to")).toBe(day);
         if (!params.has("beforeId")) return rows.slice(0, 500);
@@ -37,19 +38,22 @@ it("reconstructs complete sessions when a page ends within a workout", async () 
         return rows.slice(500);
     });
     const { value } = await workoutPage(day, "", signal);
-    expect(requests).toHaveBeenCalledTimes(3);
+    expect(requests).toHaveBeenCalledTimes(4);
+    expect(value.rates?.[503].method).toBe("profile");
+    expect(requests.mock.calls.map(([url]) => url)).toContain("/api/energy?days=" + days.slice(0, 8).join(","));
     expect(value.next).toBe(days[8]);
     expect(workouts(value.sets).map(group => group.volume)).toEqual([10, 5020]);
 });
 
-it("only requests the selected date and prior loads in the workout tab", async () => {
+it("requests the selected date, last weight and prior loads in the workout tab", async () => {
     const requests = fixture((path, params) => {
         if (path.endsWith("/exercises")) expect(params.get("before")).toBe(day);
+        else if (path === "/api/weights") expect([params.get("to"), params.get("limit")]).toEqual([day, "1"]);
         else expect([params.get("from"), params.get("to")]).toEqual([day, day]);
         return [];
     });
     await trainingDay(day, signal);
-    expect(requests).toHaveBeenCalledTimes(2);
+    expect(requests).toHaveBeenCalledTimes(3);
 });
 
 it("bounds all four report requests by the displayed period", async () => {

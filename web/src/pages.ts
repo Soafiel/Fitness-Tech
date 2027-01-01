@@ -1,3 +1,4 @@
+import type { Rates } from "./energy/sets";
 import { api } from "./api";
 import { Diary, Entry } from "./domain";
 import { t } from "./i18n";
@@ -31,11 +32,12 @@ export async function pages<K extends Series>(kind: K, range: Range, signal: Abo
 }
 
 export async function trainingDay(day: string, signal: AbortSignal) {
-    const [prior, entries] = await Promise.all([
+    const [prior, entries, weights] = await Promise.all([
         read<Entry[]>("sets/exercises?before=" + day, signal),
-        pages("sets", { from: day, to: day }, signal)
+        pages("sets", { from: day, to: day }, signal),
+        pages("weights", { to: day }, signal, 1)
     ]);
-    return { data: { sets: [...prior, ...entries] } };
+    return { data: { sets: [...prior, ...entries], weights } };
 }
 
 export async function intake(day: string, signal: AbortSignal) {
@@ -52,9 +54,22 @@ export async function reportPeriod(from: string, to: string, signal: AbortSignal
     return { value: { sets, meals, water, weights } };
 }
 
+export async function energyRates(days: string[], signal: AbortSignal) {
+    if (!days.length) return;
+    try {
+        return await read<Rates>("energy?days=" + days.join(","), AbortSignal.any([signal, AbortSignal.timeout(3500)]));
+    } catch {
+        // Analytics is optional. Guest/offline calculations use the bundled profiles.
+        return undefined;
+    }
+}
+
 export async function workoutPage(end: string, day: string, signal: AbortSignal) {
     const days = day ? [day] : await read<string[]>("workout-days?end=" + end, signal);
     const from = days[Math.min(7, days.length - 1)];
-    const sets = days.length ? await pages("sets", { from, to: days[0] }, signal) : [];
-    return { value: { sets, next: days[8] } };
+    const [sets, rates] = await Promise.all([
+        days.length ? pages("sets", { from, to: days[0] }, signal) : [],
+        energyRates(days.slice(0, 8), signal)
+    ]);
+    return { value: { sets, rates, next: days[8] } };
 }

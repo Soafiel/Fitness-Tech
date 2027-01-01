@@ -1,3 +1,4 @@
+import type { ActivityInput } from "./energy/estimate";
 import { t } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { api, message, SessionExpired } from "./api";
@@ -8,6 +9,7 @@ import { Goals } from "./goals";
 export function useDiary(guest: boolean, expire: () => void, demo = false) {
     const [data, setData] = useState<Diary>(() => demo ? sampleDiary() : empty);
     const [goals, setGoals] = useState<Goals>(demo ? sampleGoals : { waterMl: 2000, body: null });
+    const [activityInput, setActivityInput] = useState<ActivityInput>();
     const [busy, setBusy] = useState(!guest);
     const [ready, setReady] = useState(guest);
     const [error, setError] = useState("");
@@ -113,7 +115,7 @@ export function useDiary(guest: boolean, expire: () => void, demo = false) {
         });
     }
 
-    return { data, goals, guest, saveGoals, finishWorkout, busy, ready, error, load, add, edit, copy, remove, populate, expire };
+    return { data, goals, activityInput, setActivityInput, guest, saveGoals, finishWorkout, busy, ready, error, load, add, edit, copy, remove, populate, expire };
 }
 
 export type Journal = ReturnType<typeof useDiary>;

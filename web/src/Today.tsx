@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Load } from "./Load";
-import { intake, read } from "./pages";
+import { ActiveCalories } from "./ActiveCalories";
+import type { Rates } from "./energy/sets";
+import { energyRates, intake, pages, read } from "./pages";
 import { lastRecord, monday, workouts } from "./activity";
 import { Booking, Entry, format, localDay, macroLabels, Plan, Weight } from "./domain";
 import { energy } from "./goals";
@@ -44,13 +46,16 @@ export function Today(props: Props) {
         };
     }, []);
     return <Load key={day} journal={props.journal} request={async signal => {
-        const [diary, value] = await Promise.all([intake(day, signal), read<Overview>("overview?day=" + day, signal)]);
-        return { ...diary, value };
+        const [diary, value, sets, rates] = await Promise.all([
+            intake(day, signal), read<Overview>("overview?day=" + day, signal),
+            pages("sets", { from: day, to: day }, signal), energyRates([day], signal)
+        ]);
+        return { ...diary, value: { ...value, sets, rates } };
     }}>{overview => <Dashboard {...props} day={day} overview={overview} />}</Load>;
 }
 
 function Dashboard({ journal, timer, start, food, plans, goals, history, weight, resume, day, overview }:
-    Props & { day: string; overview?: Overview }) {
+    Props & { day: string; overview?: Overview & { sets: Entry[]; rates?: Rates } }) {
     const { sets, meals } = journal.data;
     const { schedule, weights } = overview ?? journal.data;
     const { body } = journal.goals;
@@ -101,6 +106,8 @@ function Dashboard({ journal, timer, start, food, plans, goals, history, weight,
                         <button className="primary wide" onClick={() => start()}>{t("Trening bez planu")}</button>
                     </>}
                 </section>
+                <ActiveCalories day={day} savedKg={current} sets={overview?.sets ?? sets.filter(row => row.day === day)} rates={overview?.rates}
+                    input={journal.activityInput} change={journal.setActivityInput} />
                 <section className="week">
                     <div className="row"><h2>{t("Ten tydzień")}</h2><button className="link" onClick={history}>{t("Historia")}</button></div>
                     <div className="week-days">{days.map((label, index) => {

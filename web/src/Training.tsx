@@ -1,3 +1,7 @@
+import { SetCalories } from "./SetCalories";
+import { estimate as activity, inputsFor } from "./energy/estimate";
+import type { Rates } from "./energy/sets";
+import { energyRates } from "./pages";
 import { ImportPlan } from "./Transfer";
 import { downloadPlan } from "./planTransfer";
 import { WatchPanel } from "./WatchPanel";
@@ -408,6 +412,18 @@ export function Training({ timer, end, workoutKey, restore, clock, day, journal,
     }
 
     const entries = useMemo(() => ordered(journal.data.sets.filter(item => item.day === day)).reverse(), [journal.data.sets, day]);
+    const [rates, setRates] = useState<Rates>();
+    const weight = journal.data.weights.filter(row => row.day <= day).at(-1)?.kg ?? journal.goals.body?.weightKg;
+    const { kg: bodyKg } = activity(inputsFor(day, journal.activityInput), weight, 0);
+    useEffect(() => {
+        if (journal.guest || !entries.length) return;
+        const controller = new AbortController();
+        setRates(undefined);
+        energyRates([day], controller.signal).then(result => {
+            if (!controller.signal.aborted) setRates(result);
+        });
+        return () => controller.abort();
+    }, [entries, journal.guest, day]);
     const volume = entries.reduce((sum, item) => sum + item.kg * item.reps, 0);
 
     function choosePlan(selected?: Plan) {
@@ -445,7 +461,7 @@ export function Training({ timer, end, workoutKey, restore, clock, day, journal,
         const value = estimate(entry, method);
         setSignal(n => n + 1);
         setNotice(testedMax ? t("Zapisano pomiar 1RM · ") + format(kg) + " kg" :
-            value == null ? t("Seria dodana. Powyżej 12 powtórzeń z zapasem liczymy tylko objętość.") :
+            value == null ? t("Seria dodana. Powyżej 12 powtórzeń z zapasem nie szacujemy 1RM z tej serii.") :
                 reps === 1 && !rir ? t("Seria dodana · ") + format(kg) + " kg" :
                     t("Seria dodana · 1RM ≈ ") + format(value) + " kg · " + method);
         if (plan && matches(exercise, current.exercise)) {
@@ -514,6 +530,8 @@ export function Training({ timer, end, workoutKey, restore, clock, day, journal,
                     <div className="row"><h2>{t("Wykonane serie")}</h2><span className="tag">{entries.length}</span></div>
                     {entries.length ? <>
                         <div className="totals"><span>{t("Łączna objętość")}</span><b>{format(volume)} kg</b></div>
+                        {bodyKg ? <SetCalories sets={entries} kg={bodyKg} rates={rates} />
+                            : <small>{t("Wpisz wagę na ekranie Dziś, aby oszacować kalorie.")}</small>}
                         {entries.map((item, i) => <div key={item.id} className="set-row"><div className="row entry">
                             <span className="number">{entries.length - i}</span>
                             <div><b>{item.exercise}</b><small>{format(item.kg)} kg × {item.reps}
