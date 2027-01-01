@@ -139,6 +139,12 @@ class DiaryTest {
         var result = http.perform(get("/api/energy?days=2026-03-16,2026-03-17").session(user))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andReturn();
         var energy = json.readTree(result.getResponse().getContentAsString()).get(row.toString());
+        db.sql("""
+                INSERT INTO training_sets(owner,day,exercise,kg,reps,tested_max,workout_id)
+                VALUES (?, '2026-03-16','Bench press',160,1,true,?)
+                """).params(id, UUID.randomUUID()).update();
+        var later = http.perform(get("/api/energy?days=2026-03-16").session(user)).andExpect(status().isOk()).andReturn();
+        assertEquals(energy, json.readTree(later.getResponse().getContentAsString()).get(row.toString()));
         assertEquals("profile", energy.get("method").asString());
         assertEquals(80, energy.get("relative").asDouble(), 1e-8);
         assertEquals(8 * 60 * 0.44 / 8.64, energy.get("seconds").asDouble(), 1e-8);
@@ -217,6 +223,36 @@ class DiaryTest {
         http.perform(get("/api/sets?workoutType=PUSH&limit=1").session(user)).andExpect(jsonPath("$[0].exercise").value("Press"));
         http.perform(get("/api/sets?workoutType=PULL").session(user)).andExpect(jsonPath("$").isEmpty());
         http.perform(get("/api/sets?limit=20").session(user)).andExpect(jsonPath("$.length()").value(13));
+    }
+
+    @Test
+    void savesWorkoutMassAndSkipsBodyweightLoadRecords() throws Exception {
+        var user = auth("register", credentials());
+        var owner = user.getAttribute("owner");
+        db.sql("INSERT INTO weights(owner,day,kg) VALUES (?, '2026-03-01',80), (?, '2026-03-04',85)")
+                .params(owner, owner).update();
+        for (int kg : new int[]{80, 81}) {
+            UUID id = UUID.randomUUID();
+            write(user, "/api/sets", """
+                    {"day":"2026-03-02","exercise":"Podciąganie","kg":%d,"reps":8,"workoutId":"%s"}
+                    """.formatted(kg, id)).andExpect(jsonPath("$.bodyKg").value(80));
+            write(user, "/api/sets/finish", """
+                    {"day":"2026-03-02","workoutId":"%s","seconds":600,"bodyKg":%d}
+                    """.formatted(id, kg)).andExpect(jsonPath("$").isEmpty());
+        }
+        db.sql("UPDATE weights SET kg = 95 WHERE owner = ?").param(owner).update();
+        http.perform(get("/api/sets").session(user)).andExpect(jsonPath("$[0].bodyKg").value(81))
+                .andExpect(jsonPath("$[1].bodyKg").value(80));
+        http.perform(get("/api/sets/records").session(user)).andExpect(jsonPath("$").isEmpty());
+        http.perform(get("/api/achievements").session(user)).andExpect(jsonPath("$.records").isEmpty());
+        http.perform(get("/api/overview?day=2026-03-04").session(user)).andExpect(jsonPath("$.best").doesNotExist());
+        for (String name : java.util.List.of("Pompki", "Podciąganie na drążku", "PUSH-UPS", "Przysiad bez obciążenia")) {
+            assertEquals(true, db.sql("SELECT bodyweight_exercise(?)").param(name).query(Boolean.class).single());
+        }
+        assertEquals(false, db.sql("SELECT bodyweight_exercise('Wykroki z hantlami')").query(Boolean.class).single());
+        write(user, "/api/sets", """
+                {"day":"2026-03-02","exercise":"RDL","kg":80,"reps":6,"bodyKg":500}
+                """).andExpect(status().isBadRequest());
     }
 
     @Test

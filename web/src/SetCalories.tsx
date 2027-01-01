@@ -16,7 +16,7 @@ export function SetCalories({ sets, kg, rates, selected, compact, live }: {
                 {item.maxPercent != null && <small>{t("Maks. obciążenie")} · {item.maxPercent}% 1RM</small>}
                 <small>{t("Serie")} · {item.sets} · {t("Powtórzenia")} · {item.reps} · {item.met ? "MET" : "% 1RM"}</small>
             </div>
-            <b>{approx(item.kcal)}</b>
+            <b>{approx(item.kcal, format)}</b>
         </div>)}
         <div className="row"><small>{t("Wykonane serie")} · {clockLabel(energy.workSeconds)}</small><b>{approx(energy.series)}</b></div>
         <div className="row"><small>{t("Przerwy i zmiany ćwiczeń")} · {clockLabel(energy.restSeconds)}</small><b>{approx(energy.rest)}</b></div>

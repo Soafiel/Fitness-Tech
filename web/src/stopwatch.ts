@@ -53,12 +53,12 @@ export function useStopwatch(journal: Journal, key?: string) {
         setWatch({ ...watch, started: watch.started === null ? Date.now() : null, elapsed: elapsedMs(watch, Date.now()) });
     }
 
-    async function finish(ask = false) {
+    async function finish(ask = false, bodyKg?: number | null) {
         if (!watch) return true;
         if (journal.busy || (ask && !confirm(t("Zakończyć bieżący trening i zapisać jego czas?")))) return false;
         const seconds = Math.floor(elapsedMs(watch, Date.now()) / 1000);
         const hasSets = journal.data.sets.some(item => item.workoutId === watch.id);
-        if (hasSets && !await journal.finishWorkout(watch.id, watch.day, seconds)) return false;
+        if (hasSets && !await journal.finishWorkout(watch.id, watch.day, seconds, bodyKg)) return false;
         setWatch(undefined);
         return true;
     }

@@ -91,7 +91,7 @@ export function ActiveCalories({ diary, live, rates, draft, change, sensor, sour
             </>}
             <Label kind="muted">Od czasu stopera odejmujemy szacowany czas serii. Stanie, lekki ruch i wolny marsz to 1,3, 1,8 i 2,3 MET. Wynik obejmuje aktywne kalorie do zakończenia treningu.</Label>
             <Label kind="muted">1RM może być zmierzone lub oszacowane. Partie mięśni wynikają z ćwiczeń. Sam wybór rodzaju treningu nie zwiększa wyniku.</Label>
-            <Label kind="muted">Dla 8 ćwiczeń z dostępnym 1RM używamy ciężaru względem maksimum. W pozostałych przypadkach przyjmujemy 4 s na powtórzenie i dobieramy MET do ruchu i intensywności. Przy ciężarach wysoka i bardzo wysoka mają ten sam limit 6 MET. Dla ćwiczeń z masą ciała limit to 7,5 MET.</Label>
+            <Label kind="muted">Dla 8 ćwiczeń z dostępnym 1RM wysiłek wynika z obciążenia względem maksimum. W pozostałych przypadkach zakładamy 4 s na powtórzenie i dobieramy MET do ruchu i intensywności. Dla przysiadów ze sztangą, martwego ciągu i RDL dodatkowo szacujemy wpływ ciężaru względem masy ciała.</Label>
             <Label kind="muted">Kroki zrobione podczas treningu mogą zawyżać sumę. Wynik nie zmienia celu diety.</Label>
         </>}
         <Button small label={expanded ? "Zwiń obliczenia" : "Edytuj obliczenia"} onPress={() => setExpanded(!expanded)} />
@@ -114,7 +114,7 @@ export function SetCalories({ energy, hasWeight = true }: { energy: ReturnType<t
                 <Label kind="muted">{blockLabel(item.blocks)}</Label>
                 <Label kind="muted">Serie · {item.sets} · Powtórzenia · {item.reps} · {item.met ? "MET" : "% 1RM"}</Label>
             </View>
-            <Label kind="accent">{hasWeight ? approx(item.kcal) : "—"}</Label>
+            <Label kind="accent">{hasWeight ? approx(item.kcal, n => String(n).replace(".", ",")) : "—"}</Label>
         </View>)}
 
     </>;

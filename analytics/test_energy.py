@@ -57,6 +57,13 @@ class ExerciseEnergyTest(unittest.TestCase):
         self.assertLess(rates["0"]["perKg"], rates["1"]["perKg"])
         self.assertLess(rates["1"]["perKg"], rates["2"]["perKg"])
 
+    def test_morning_rate_is_independent_of_a_later_workout(self):
+        am = dict(kg=60, workoutId="morning")
+        morning = self.send(am).json()["0"]
+        both = self.send(am, dict(kg=95, workoutId="evening")).json()
+        self.assertEqual(morning, both["0"])
+        self.assertNotEqual(morning, self.send(am, dict(kg=95, workoutId="morning")).json()["0"])
+
     def test_missing_data_and_full_squat_use_met(self):
         rates = self.send(dict(exercise="Moje ćwiczenie"), dict(exercise="Przysiad"),
                           dict(exercise="Bench press", reps=15), dict(kg=10, recentMax=100)).json()

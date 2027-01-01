@@ -1,3 +1,4 @@
+import { usesBodyWeight } from "./energy/sets";
 import { Entry, Meal, ordered, Plan } from "./domain";
 import { shiftDay } from "./sample";
 
@@ -46,6 +47,7 @@ export function lastRecord(sets: Entry[]) {
     const best = new Map<string, Entry>();
     let record: Entry | undefined;
     for (const item of ordered(sets)) {
+        if (usesBodyWeight(item.exercise)) continue;
         const key = item.exercise.trim().toLowerCase();
         if ((best.get(key)?.kg ?? 0) < item.kg) {
             best.set(key, item);

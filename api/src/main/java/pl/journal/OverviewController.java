@@ -49,7 +49,7 @@ class OverviewController {
         return db.sql("""
                 SELECT * FROM (
                     SELECT DISTINCT ON (lower(trim(exercise))) %s
-                    FROM training_sets WHERE owner = ? AND day <= ?
+                    FROM training_sets WHERE owner = ? AND day <= ? AND NOT bodyweight_exercise(exercise)
                     ORDER BY lower(trim(exercise)), kg DESC, day, id
                 ) records
                 """.formatted(TrainingController.COLUMNS) + order).params(owner, day).query(Entry.class).list();

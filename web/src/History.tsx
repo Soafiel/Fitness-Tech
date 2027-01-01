@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { activityDays, durationLabel, monday, repeatPlan, workouts } from "./activity";
 import { SetCalories } from "./SetCalories";
 import { Load } from "./Load";
-import type { Rates } from "./energy/sets";
+import { sessionWeight, type Rates } from "./energy/sets";
 import { estimate, inputsFor } from "./energy/estimate";
 import { pages, read, workoutPage } from "./pages";
 import { Journal } from "./useDiary";
@@ -86,11 +86,14 @@ function SessionEnergy({ kg, journal, sets, selected, rates }: {
     kg?: number; journal: Journal; sets: Entry[]; selected: Entry[]; rates?: Rates;
 }) {
     const input = { ...inputsFor(localDay(), journal.activityInput), minutes: "" };
-    const result = estimate(input, kg, 0);
-    if (result.kg == null) return <small>{t("Wpisz wagę na ekranie Dziś, aby oszacować kalorie.")}</small>;
+    const today = selected[0].day === input.day;
+    const fallback = today ? estimate(input, kg, 0).kg
+        : journal.data.weights.filter(row => row.day <= selected[0].day).at(-1)?.kg ?? null;
+    const weight = sessionWeight(selected, fallback);
+    if (weight == null) return <small>{t(today ? "Wpisz wagę na ekranie Dziś, aby oszacować kalorie." : "Brak wagi z dnia treningu.")}</small>;
     return <>
-        <small>{t("Waga do obliczeń (kg)")} · {format(result.kg)}</small>
-        <SetCalories sets={sets} selected={selected} rates={rates} kg={result.kg} compact />
+        <small>{t("Waga do obliczeń (kg)")} · {format(weight)}</small>
+        <SetCalories sets={sets} selected={selected} rates={rates} kg={weight} compact />
     </>;
 }
 

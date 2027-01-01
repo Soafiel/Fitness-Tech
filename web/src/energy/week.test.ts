@@ -17,7 +17,7 @@ it("starts on Monday across year and daylight saving boundaries", () => {
 
 it("counts each session once, preserving raw steps but deducting overlap from kcal", () => {
     const rows = weekStats([set, set, { ...set, workoutId: "b" }], [], draft);
-    expect(rows[4]).toMatchObject({ steps: 6000, workouts: 2, kcal: 144 + 11 });
+    expect(rows[4]).toMatchObject({ steps: 6000, workouts: 2, kcal: 144 + 10 });
     expect(chart(rows, "workouts").total).toBe(2);
     expect(rows[5].workouts).toBeNull();
     expect(chart(rows, "kcal").bars[4].percent).toBe(100);
@@ -61,14 +61,34 @@ it("handles all four levels in imported plans and supports old files", () => {
     expect(level({ vigorous: false })).toBe("regular");
 });
 
-it("uses separate MET profiles for calisthenics and caps general lifting", () => {
+it("uses separate MET profiles for calisthenics and separates high from peak lifting", () => {
     for (const exercise of extraNames) {
         const values = options.map(intensity => setEnergy([{ ...set, exercise, intensity }], 80)!);
         expect(values.every(v => !!v.items[0].muscles)).toBe(true);
         expect(values[3].total).toBeCloseTo(80 * (7.5 - 1) * 40 / 3600);
         expect(new Set(values.map(v => v.total)).size).toBe(4);
     }
-    expect(setEnergy([{ ...set, intensity: "peak" }], 80)?.total).toBe(setEnergy([{ ...set, intensity: "high" }], 80)?.total);
+    expect(setEnergy([{ ...set, intensity: "peak" }], 80)!.total).toBeGreaterThan(setEnergy([{ ...set, intensity: "high" }], 80)!.total);
     expect(checkDuration(3000, 176)).toBe(true);
     expect(checkDuration(3000, 400)).toBe(false);
+});
+
+it("freezes the mass of each completed workout and does not invent a missing historical weight", () => {
+    const past = { ...set, day: "2026-12-31", durationSeconds: 1800, bodyKg: 80 };
+    const kcal = (kg: number) => weekStats([past], [], inputsFor(day), kg)[3].kcal;
+    expect(kcal(80)).toBeGreaterThan(0);
+    expect(kcal(85)).toBe(kcal(80));
+    expect(weekStats([{ ...past, bodyKg: undefined }], [], inputsFor(day), 85)[3].kcal).toBeNull();
+    const lighter = { ...past, bodyKg: 60, workoutId: "b" };
+    const expected = setEnergy([past], 80)!.total + setEnergy([lighter], 60)!.total;
+    expect(setEnergy([past, lighter], 120)!.total).toBeCloseTo(expected);
+    expect(weekStats([past, lighter], [], inputsFor(day), 120)[3].kcal).toBe(Math.round(expected));
+});
+
+it("does not award load records for increases in body mass", () => {
+    for (const exercise of [...extraNames, "Push-ups", "Podciąganie na drążku"]) {
+        const first = { ...set, exercise, kg: 80 };
+        const second = { ...first, workoutId: "b", kg: 81 };
+        expect(localRecords([first, second], "b", day)).toEqual([]);
+    }
 });

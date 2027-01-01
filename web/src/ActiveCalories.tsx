@@ -104,7 +104,7 @@ export function ActiveCalories({ day, savedKg, sets, rates, input, change, busy,
                         <small>{blockLabel(item.blocks, format)} · {item.met ? "MET" : "% 1RM"}</small>
                         {item.maxPercent != null && <small>{t("Maks. obciążenie")} · {item.maxPercent}% 1RM</small>}
                     </div>
-                    <b>{energy == null ? "—" : approx(item.kcal)}</b>
+                    <b>{energy == null ? "—" : approx(item.kcal, format)}</b>
                 </div>)}
                 <div className="row"><span>{t("Wykonane serie")} · {clockLabel(workSeconds)}</span><b>{energy == null ? "—" : approx(series)}</b></div>
                 <div className="row"><span>{t("Przerwy i zmiany ćwiczeń")} · {clockLabel(restSeconds)}</span><b>{energy == null ? "—" : approx(rest)}</b></div>
@@ -127,7 +127,7 @@ export function ActiveCalories({ day, savedKg, sets, rates, input, change, busy,
             <summary>{t("Jak liczymy kalorie?")}</summary>
             <p>{t("Czas przerw to czas ze stopera pomniejszony o szacowany czas serii. Stanie, lekki ruch i wolny marsz to odpowiednio 1,3, 1,8 i 2,3 MET. Liczymy kalorie ponad spoczynek, bez doliczania spalania po treningu.")}</p>
             <p>{t("1RM może być zmierzone lub oszacowane. Partie mięśni wynikają z ćwiczeń. Sam wybór rodzaju treningu nie zwiększa wyniku.")}</p>
-            <p>{t("Dla 8 ćwiczeń z dostępnym 1RM używamy ciężaru względem maksimum. W pozostałych przypadkach przyjmujemy 4 s na powtórzenie i dobieramy MET do ruchu i intensywności. Przy ciężarach wysoka i bardzo wysoka mają ten sam limit 6 MET. Dla ćwiczeń z masą ciała limit to 7,5 MET.")}</p>
+            <p>{t("Dla 8 ćwiczeń z dostępnym 1RM wysiłek wynika z obciążenia względem maksimum. W pozostałych przypadkach zakładamy 4 s na powtórzenie i dobieramy MET do ruchu i intensywności. Dla przysiadów ze sztangą, martwego ciągu i RDL dodatkowo szacujemy wpływ ciężaru względem masy ciała.")}</p>
             <p>{t("Kroki zrobione podczas treningu mogą zawyżać sumę. Możesz je odjąć od kalorii z kroków. Cel diety pozostaje bez zmian.")}</p>
         </details>
     </section>;

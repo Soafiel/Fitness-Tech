@@ -1,5 +1,5 @@
 import { estimate, inputsFor, type ActivityInput } from "./estimate";
-import { dailyCalories, type LiveWorkout, type Rates } from "./sets";
+import { dailyCalories, usesBodyWeight, type LiveWorkout, type Rates } from "./sets";
 import { effortFields, level, type Level } from "../workouts/types";
 
 export type Movement = {
@@ -40,7 +40,9 @@ export function weekStats(rows: Rows, days: Movement[], draft: ActivityInput, kg
     return weekDates(draft.day).map(day => {
         if (day > draft.day) return { day, steps: null, workouts: null, kcal: null };
         const input = day === draft.day ? draft : asInput(day, days);
-        const result = estimate(input, kg, 0, sensors?.[day]);
+        // Never substitute today's body mass for an earlier day.
+        const weight = day === draft.day ? kg : rows.find(row => row.day === day && row.bodyKg != null)?.bodyKg;
+        const result = estimate(input, weight ?? undefined, 0, sensors?.[day]);
         const stats = dailyCalories(rows, input, result, rates, live);
         return { day, steps: result.steps, workouts: stats.sessions.length || Number((result.minutes ?? 0) > 0 && live?.day !== day), kcal: stats.total };
     });
@@ -62,6 +64,7 @@ export function localRecords(rows: Rows, id: string, day: string): RecordLoad[] 
     const previous = new Map<string, number>();
     const current = new Map<string, { exercise: string; kg: number }>();
     rows.forEach((row, i) => {
+        if (usesBodyWeight(row.exercise)) return;
         const key = row.exercise.trim().toLowerCase();
         if (row.day === day && row.workoutId === id) {
             if (row.kg > (current.get(key)?.kg ?? 0)) current.set(key, { exercise: row.exercise, kg: row.kg });

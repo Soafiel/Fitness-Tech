@@ -55,6 +55,23 @@ it("uses intensity for MET sets without counting effort twice for a %1RM profile
     expect(setEnergy([vigorous], 80)!.total).toBe(setEnergy([row], 80)!.total);
     const rdl = { ...vigorous, exercise: "Rumuński martwy ciąg (RDL)" };
     const rates = { 1: { perKg: 4 * 8 * 4 / 3600, method: "met" as const } };
-    expect(setEnergy([rdl], 80, rates)!.total).toBeCloseTo(80 * 5 * 8 * 4 / 3600);
+    expect(setEnergy([rdl], 80, rates)!.total).toBeCloseTo(80 * 4.5 * 8 * 4 / 3600);
     expect(setEnergy([rdl], 80)!.total).toBeCloseTo(setEnergy([rdl], 80, rates)!.total);
+});
+
+it("keeps earlier session estimates stable after a later set and measured maximum", () => {
+    const am = { ...row, kg: 60, workoutId: "morning" };
+    const pm = { ...row, kg: 95, workoutId: "evening" };
+    const baseline = setEnergy([am], 80);
+    expect(setEnergy([am, pm], 80, undefined, [am])).toEqual(baseline);
+    expect(setEnergy([am, { ...pm, reps: 1, testedMax: true }], 80, undefined, [am])).toEqual(baseline);
+});
+
+it("scales loaded squats and hinges with weight without increasing the cost of rest", () => {
+    for (const exercise of ["RDL", "Martwy ciąg", "Przysiady"]) {
+        const energy = (kg: number) => setEnergy([{ ...row, exercise, kg, durationSeconds: 600 }], 80)!;
+        expect(energy(100).series).toBeGreaterThan(energy(40).series);
+        expect(approx(energy(100).series, String)).not.toBe(approx(energy(40).series, String));
+        expect(energy(100).rest).toBe(energy(40).rest);
+    }
 });

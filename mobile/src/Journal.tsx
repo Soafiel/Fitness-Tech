@@ -214,7 +214,7 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
         const start = Date.now();
         const current = workout || { id: randomUUID(), start, day: localDay(), workoutType, intensity };
         const { exercise, kg, reps } = item;
-        const entry = { day: current.day, workoutId: current.id, restMode: workout?.restMode ?? "LIGHT" as const, workoutType: current.workoutType, ...effortFields(current.intensity), exercise, kg, reps };
+        const entry = { day: current.day, bodyKg: current.day === day ? bodyKg : null, workoutId: current.id, restMode: workout?.restMode ?? "LIGHT" as const, workoutType: current.workoutType, ...effortFields(current.intensity), exercise, kg, reps };
         const row = account ? await client.addSet(entry) : entry;
         if (guest) history.current.sets.push(row);
         generation.current++;
@@ -230,14 +230,14 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
             setWorkout(undefined);
             return;
         }
-        const records = account ? await client.finish(workout.id, workout.day, duration)
+        const kg = workout.day === day ? bodyKg : null;
+        const records = account ? await client.finish(workout.id, workout.day, duration, kg)
             : localRecords(guest ? history.current.sets : [...diary.sets].reverse(), workout.id, workout.day);
         if (guest) history.current.sets = history.current.sets.map(row => row.workoutId === workout.id
-            ? { ...row, durationSeconds: duration } : row);
+            ? { ...row, bodyKg: kg ?? row.bodyKg, durationSeconds: duration } : row);
         generation.current++;
         setDiary(d => ({ ...d, sets: d.sets.map(row => row.workoutId === workout.id
-            ? { ...row, durationSeconds: duration } : row) }));
-        const { kg } = estimate(draft, diary.weightKg, 0);
+            ? { ...row, bodyKg: kg ?? row.bodyKg, durationSeconds: duration } : row) }));
         const energy = setEnergy(diary.sets, kg ?? 0, rates, diary.sets.filter(s => s.workoutId === workout.id),
             { id: workout.id, day: workout.day, seconds: duration });
         setWorkout(undefined);

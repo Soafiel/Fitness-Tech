@@ -21,6 +21,7 @@ SECONDS_PER_REP = 4.0
 class LoggedSet(Entry):
     id: int
     exercise: str = Field(min_length=1, max_length=80)
+    workoutId: str | None = Field(default=None, max_length=64)
     recentMax: float | None = Field(default=None, gt=0, le=1000)
 
 
@@ -70,15 +71,15 @@ def calculate(request: EnergyRequest):
     profiles = {name: p for p in request.profiles for name in p.names}
     fallback = next(p for p in request.profiles if p.code == "default" and p.met)
     # A measured max from the same or a prior day takes precedence. Without
-    # one use the best eligible set of the day, including reps in reserve.
+    # one use the best eligible set of the session, including reps in reserve.
     maxima = {}
     for row in request.sets:
-        group = row.day, row.exercise.strip().lower()
+        group = row.day, row.workoutId, row.exercise.strip().lower()
         maxima[group] = max(maxima.get(group, 0), estimate(row) or 0)
 
     result = {}
     for row in request.sets:
         profile = profiles.get(key(row.exercise), fallback)
-        maximum = row.recentMax or maxima[row.day, row.exercise.strip().lower()]
+        maximum = row.recentMax or maxima[row.day, row.workoutId, row.exercise.strip().lower()]
         result[row.id] = rate(row, profile, fallback, maximum)
     return result

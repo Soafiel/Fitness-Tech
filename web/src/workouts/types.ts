@@ -35,5 +35,5 @@ export function effortFields(intensity: Level) {
     return { intensity, vigorous: intensity === "high" || intensity === "peak" };
 }
 
-// Adult Compendium 02054/02050. Low is a proxy. No generic lifting code above 6.
-export const timedMet = { low: 3, regular: 3.5, high: 6, peak: 6 };
+// Estimates between general and vigorous lifting (Compendium 02054/02050).
+export const timedMet = { low: 3, regular: 3.5, high: 5, peak: 6 };

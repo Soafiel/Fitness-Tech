@@ -350,6 +350,8 @@ test("Kroki z telefonu, ręczna korekta i aktywne kalorie pozostają oddzielne o
         assert.ok(visible("≈ 283 kcal") && visible("≈ 213 kcal"));
         assert.ok(visible("Łącznie spalone kalorie≈ 496 kcal"));
         await click("Wysoka");
+        assert.ok(visible("≈ 340 kcal"));
+        await click("Bardzo wysoka");
         assert.ok(visible("≈ 425 kcal"));
         await input("Kroki dzisiaj", "");
         assert.ok(visible("Kroki · 1423"));
@@ -385,6 +387,8 @@ test("RDL w treningu nóg dziedziczy wybór z Dziś i przelicza intensywność b
         assert.ok(visible("Rodzaj treningu · Nogi") && visible("1 × 10 × 75 kg"));
         assert.ok(visible("Łącznie spalone kalorie≈ 184 kcal") && !field("Trening siłowy (min)"));
         await click("Wysoka");
+        assert.ok(visible("Łącznie spalone kalorie≈ 184 kcal"));
+        await click("Bardzo wysoka");
         assert.ok(visible("Łącznie spalone kalorie≈ 185 kcal"));
         await click("Trening");
         await click("Ćwiczenie spoza planu");

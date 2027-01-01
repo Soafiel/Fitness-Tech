@@ -1,3 +1,4 @@
+import { usesBodyWeight } from "./energy/sets";
 import { Circumferences } from "./Circumferences";
 import { History } from "./History";
 import { t } from "./i18n";
@@ -154,6 +155,7 @@ function Records({ journal, stats }: { journal: Journal; stats?: Stats }) {
     const { sets, meals, weights } = journal.data;
     const records = new Map<string, typeof sets[number]>();
     for (const row of stats?.records ?? sets) {
+        if (usesBodyWeight(row.exercise)) continue;
         const key = row.exercise.trim().toLowerCase();
         if ((records.get(key)?.kg ?? 0) < row.kg) records.set(key, row);
     }

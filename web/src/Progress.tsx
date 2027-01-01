@@ -6,6 +6,7 @@ import { pages, read } from "./pages";
 import { Journal } from "./useDiary";
 import { Analysis, Entry, format } from "./domain";
 import { ProfileSummary } from "./OneRep";
+import { usesBodyWeight } from "./energy/sets";
 import { historyFor } from "./strength";
 import { api, message } from "./api";
 
@@ -49,7 +50,7 @@ function Exercises({ journal, sets }: { journal: Journal; sets: Entry[] }) {
         <section>
             <label>{t("Ćwiczenie")}<select value={exercise} onChange={event => setExercise(event.target.value)}>{names.map(name => <option key={name}>{name}</option>)}</select></label>
         </section>
-        {!permission ? <section className="stack">
+        {!permission && !usesBodyWeight(exercise) ? <section className="stack">
             <p>{t("Analiza prześle na nasz serwer daty i parametry serii bez nazwy ćwiczenia. Wyniku nie zapisujemy na koncie. Zgoda działa do zamknięcia tego widoku.")}</p>
             <button className="outline" onClick={() => setPermission(true)}>{t("Zgadzam się na analizę serii")}</button>
         </section> : <Load key={exercise} journal={journal} request={async signal => ({ value: await pages("sets", { exercise }, signal, 5000) })}>
@@ -65,7 +66,7 @@ function Results({ sets, exercise }: { sets: Entry[]; exercise: string }) {
     const maxima = analysis?.points.flatMap(point => point.max == null ? [] : [point.max]) ?? [];
 
     useEffect(() => {
-        if (!exercise) return;
+        if (!exercise || usesBodyWeight(exercise)) return;
         const controller = new AbortController();
         setAnalysis(undefined);
         setError("");
@@ -75,9 +76,31 @@ function Results({ sets, exercise }: { sets: Entry[]; exercise: string }) {
             .then(result => { if (!controller.signal.aborted) setAnalysis(result); })
             .catch(error => { if (!controller.signal.aborted) setError(message(error)); });
         return () => controller.abort();
-    }, [history]);
+    }, [history, exercise]);
 
     if (!history.length) return <p>{t("Brak treningów w tym okresie.")}</p>;
+
+    if (usesBodyWeight(exercise)) {
+        const days = new Map<string, number[]>();
+        for (const { day, reps } of history) {
+            if (!days.has(day)) days.set(day, []);
+            days.get(day)!.push(reps);
+        }
+        return <section>
+            <div className="stats">
+                <div><small>{t("Najwięcej powtórzeń w serii")}</small><b>{Math.max(...history.map(row => row.reps))}</b></div>
+                <div><small>{t("Serie")}</small><b>{history.length}</b></div>
+                <div><small>{t("Powtórzenia")}</small><b>{history.reduce((sum, row) => sum + row.reps, 0)}</b></div>
+            </div>
+            <h2>{t("Ostatnie treningi")}</h2>
+            <table>
+                <thead><tr><th>{t("Data")}</th><th>{t("Serie")}</th><th>{t("Powtórzenia")}</th></tr></thead>
+                <tbody>{Array.from(days).reverse().slice(0, 7).map(([day, reps]) => <tr key={day}>
+                    <td>{day}</td><td>{reps.length}</td><td>{reps.reduce((a, b) => a + b, 0)}</td>
+                </tr>)}</tbody>
+            </table>
+        </section>;
+    }
 
     return <div className="stack">
         <section>

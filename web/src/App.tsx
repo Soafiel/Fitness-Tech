@@ -191,7 +191,7 @@ function Workspace({ account, update, exit }: WorkspaceProps) {
                     <Load key={workoutDay} journal={journal} request={signal => trainingDay(workoutDay, signal)}>
                         {() => <Training clock={clock} timer={timer} end={async (kg, rates) => {
                             const logged = journal.data.sets.some(row => row.workoutId === timer.watch?.id && !!timer.watch);
-                            if (!await timer.finish()) return;
+                            if (!await timer.finish(false, kg)) return;
                             setStats(logged ? { kg, rates } : undefined);
                             clearWorkout();
                             setPlan(undefined);

@@ -24,7 +24,7 @@ export type Entry = Omit<Exercise, "sets"> & {
     intensity?: Level; vigorous?: boolean;
     restMode?: RestMode;
     workoutId?: string | null;
-    durationSeconds?: number | null;
+    bodyKg?: number | null; durationSeconds?: number | null;
     method?: Method;
     fatigue?: number | null;
     rir?: number | null;

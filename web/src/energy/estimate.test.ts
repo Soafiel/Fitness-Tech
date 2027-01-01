@@ -9,7 +9,7 @@ describe("Aktywne kalorie", () => {
     it("odejmuje metabolizm spoczynkowy dla marszu i ćwiczeń", () => {
         const input = { ...defaults, steps: "10000", minutes: "60", kg: "85" };
         expect(estimate(input, undefined, 0)).toMatchObject({ walking: 283, lifting: 213 });
-        expect(estimate({ ...input, vigorous: true }, 80, 1200)).toMatchObject({ walking: 283, lifting: 425 });
+        expect(estimate({ ...input, vigorous: true }, 80, 1200)).toMatchObject({ walking: 283, lifting: 340 });
     });
     it("uwzględnia zakończony trening tylko raz i tylko z właściwego dnia", () => {
         const row = { day, workoutId: "a", durationSeconds: 2400 };
@@ -74,8 +74,8 @@ it("oddziela treningi i pokazuje dokładnie wykonane serie RDL i siadów", () =>
     const [regular, high] = summary.sessions;
     expect(regular).toMatchObject({ sets: 3, reps: 26, volume: 1760, workoutType: "LEGS" });
     expect(regular.items[0].blocks).toEqual([{ count: 2, reps: 8, kg: 60 }]);
-    expect(regular.kcal).toBeCloseTo(80 * 4 * 26 * 4 / 3600);
-    expect(high.series).toBeCloseTo(80 * 5 * 8 * 4 / 3600);
+    expect(regular.kcal).toBeCloseTo(80 * 4 * (16 * (0.5 + 60 / 140) + 10) * 4 / 3600);
+    expect(high.series).toBeCloseTo(80 * 4.5 * 8 * 4 / 3600 * (0.5 + 60 / 140));
     expect(high.restSeconds).toBe(2400 - 32);
     expect(high.kcal).toBeCloseTo(high.series + 80 * 0.8 * high.restSeconds / 3600);
     expect(summary.total).toBe(Math.round(regular.total + high.total));

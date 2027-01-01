@@ -448,7 +448,7 @@ export function Training({ timer, end, workoutKey, restore, clock, day, journal,
 
     const entries = useMemo(() => ordered(journal.data.sets.filter(item => item.day === day)).reverse(), [journal.data.sets, day]);
     const [rates, setRates] = useState<Rates>();
-    const weight = journal.data.weights.filter(row => row.day <= day).at(-1)?.kg ?? journal.goals.body?.weightKg;
+    const weight = journal.data.weights.filter(row => row.day <= day).at(-1)?.kg ?? (day === localDay() ? journal.goals.body?.weightKg : undefined);
     const { kg: bodyKg } = activity(inputsFor(day, journal.activityInput), weight, 0);
     useEffect(() => {
         if (journal.guest || !entries.length) return;
@@ -486,7 +486,7 @@ export function Training({ timer, end, workoutKey, restore, clock, day, journal,
             return;
         }
         const rir = testedMax ? 0 : reserve === "" ? null : +reserve;
-        const entry = { exercise, kg, reps, day, rir, testedMax, workoutType, ...effortFields(intensity), restMode: firstSet?.restMode ?? "LIGHT" as const, workoutId: timer.start(day).id };
+        const entry = { exercise, kg, reps, day, bodyKg, rir, testedMax, workoutType, ...effortFields(intensity), restMode: firstSet?.restMode ?? "LIGHT" as const, workoutId: timer.start(day).id };
         const focused = document.activeElement;
         if (focused instanceof HTMLInputElement && focused.form === form.current && window.matchMedia("(max-width: 760px)").matches) {
             focused.blur();
@@ -500,7 +500,7 @@ export function Training({ timer, end, workoutKey, restore, clock, day, journal,
         const method = selected ?? calibrate(historyFor([...journal.data.sets, { ...entry, id: Number.MAX_SAFE_INTEGER }], exercise)).method;
         const value = estimate(entry, method);
         setSignal(n => n + 1);
-        setNotice(testedMax ? t("Zapisano pomiar 1RM · ") + format(kg) + " kg" :
+        setNotice(usesBodyWeight(exercise) ? t("Seria dodana · ") + reps + " × " + exercise : testedMax ? t("Zapisano pomiar 1RM · ") + format(kg) + " kg" :
             value == null ? t("Seria dodana. Powyżej 12 powtórzeń z zapasem nie szacujemy 1RM z tej serii.") :
                 reps === 1 && !rir ? t("Seria dodana · ") + format(kg) + " kg" :
                     t("Seria dodana · 1RM ≈ ") + format(value) + " kg · " + method);

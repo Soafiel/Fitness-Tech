@@ -6,7 +6,7 @@ import type { RestMode, WorkoutCategory } from "../workouts/types";
 import profiles from "./profiles.json";
 
 type SetRow = {
-    day: string; exercise: string; kg: number; reps: number;
+    day: string; bodyKg?: number | null; exercise: string; kg: number; reps: number;
     workoutId?: string | null; durationSeconds?: number | null; restMode?: RestMode;
     id?: number; intensity?: Level; vigorous?: boolean; rir?: number | null; testedMax?: boolean;
 };
@@ -53,7 +53,7 @@ function localRate(row: SetRow, maximum: number): Rate {
 function rateLookup(entries: SetRow[], rates?: Rates) {
     const maxes = new Map<string, number>();
     const tests = new Map<string, number>();
-    const group = (s: SetRow) => s.day + "/" + s.exercise.trim().toLowerCase();
+    const group = (s: SetRow) => s.day + "/" + (s.workoutId ?? "") + "/" + s.exercise.trim().toLowerCase();
     for (const row of entries) {
         const n = row.reps + (row.rir ?? 0);
         const id = group(row);
@@ -66,8 +66,15 @@ function rateLookup(entries: SetRow[], rates?: Rates) {
             : localRate(row, tests.get(group(row)) ?? maxes.get(group(row)) ?? 0);
         // The %1RM curves already model effort. Only scale MET estimates.
         const effort = level(row);
-        if (rate.method !== "met" || effort === "regular") return rate;
+        if (rate.method !== "met") return rate;
         const code = byName.get(key(row.exercise))?.code ?? "";
+        if (code === "compound") {
+            // 5 MET for squats/deadlifts (02052). Intensity bands and the load
+            // adjustment in summarize are app estimates, not measured rates.
+            const met = { low: 3.5, regular: 5, high: 5.5, peak: 6 }[effort];
+            return { ...rate, perKg: (met - 1) * row.reps * 4 / 3600 };
+        }
+        if (effort === "regular") return rate;
         // Adult Compendium 02020/02022/02024 and 02056/02057.
         const met = calisthenics.has(code)
             ? { low: 2.8, regular: 3.8, high: 6.5, peak: 7.5 }[effort]
@@ -126,21 +133,27 @@ export function clockLabel(seconds: number) {
 type Block = { count: number; reps: number; kg: number };
 type ExerciseSummary = { name: string; sets: number; reps: number; kcal: number; met: boolean; blocks: Block[]; muscles?: string; maxPercent?: number };
 
+export function sessionWeight(rows: SetRow[], fallback: number | null, live?: LiveWorkout) {
+    if (live && rows[0]?.workoutId === live.id && rows[0]?.day === live.day) return fallback;
+    return rows.find(row => row.bodyKg != null)?.bodyKg ?? fallback;
+}
+
 function summarize(rows: SetRow[], bodyKg: number, lookup: (row: SetRow) => Rate, live?: LiveWorkout) {
     const items = new Map<string, ExerciseSummary>();
     // A session duration repeats on each row. Subtract work only within the same session.
-    const timings = new Map<string, { work: number; elapsed: number; mode: RestMode }>();
+    const timings = new Map<string, { kg: number; work: number; elapsed: number; mode: RestMode }>();
     let series = 0, volume = 0, reps = 0;
     for (const row of rows) {
         const rate = lookup(row);
         const name = row.exercise.trim();
         const id = name.toLowerCase();
         const item: ExerciseSummary = items.get(id) ?? { name, sets: 0, reps: 0, kcal: 0, met: false, blocks: [], muscles: musclesFor(name) };
-        if (rate.relative && Number.isFinite(rate.relative)) {
+        if (!usesBodyWeight(name) && rate.relative && Number.isFinite(rate.relative)) {
             item.maxPercent = Math.max(item.maxPercent ?? 0, Math.round(rate.relative));
         }
         const session = row.day + "/" + (row.workoutId ?? "");
-        const timing = timings.get(session) ?? { work: 0, elapsed: 0, mode: row.restMode ?? "LIGHT" };
+        const timing = timings.get(session) ?? { kg: live?.id === row.workoutId && live?.day === row.day
+            ? bodyKg : row.bodyKg ?? bodyKg, work: 0, elapsed: 0, mode: row.restMode ?? "LIGHT" };
         const elapsed = live && live.id === row.workoutId && live.day === row.day ? live.seconds : row.durationSeconds;
         if (elapsed && Number.isFinite(elapsed)) timing.elapsed = Math.max(timing.elapsed, elapsed);
         timing.work += rate.seconds && rate.seconds > 0 && Number.isFinite(rate.seconds) ? rate.seconds : row.reps * 4;
@@ -151,8 +164,13 @@ function summarize(rows: SetRow[], bodyKg: number, lookup: (row: SetRow) => Rate
         item.sets++;
         item.reps += row.reps;
         item.met ||= rate.method === "met";
-        item.kcal += rate.perKg * bodyKg;
-        series += rate.perKg * bodyKg;
+        // Smooth bounded proxy for external load on compound lifts only.
+        // Equal bar and body mass gives 1. Never scale rests, bodyweight or %1RM twice.
+        const factor = rate.method === "met" && byName.get(key(row.exercise))?.code === "compound"
+            ? 0.5 + row.kg / (row.kg + timing.kg) : 1;
+        const kcal = rate.perKg * timing.kg * factor;
+        item.kcal += kcal;
+        series += kcal;
         volume += row.kg * row.reps;
         reps += row.reps;
         items.set(id, item);
@@ -164,7 +182,7 @@ function summarize(rows: SetRow[], bodyKg: number, lookup: (row: SetRow) => Rate
         workSeconds += timing.work;
         elapsed += timing.elapsed;
         restSeconds += between;
-        rest += breakKcal(bodyKg, between, timing.mode);
+        rest += breakKcal(timing.kg, between, timing.mode);
     }
     return { total: series + rest, series, rest, restSeconds, workSeconds, elapsed,
         volume, reps, sets: rows.length, items: Array.from(items.values()) };
@@ -175,8 +193,8 @@ export function blockLabel(blocks: Block[], format = (n: number) => String(n).re
 }
 
 export function setEnergy(entries: SetRow[], bodyKg: number | null, rates?: Rates, selected = entries, live?: LiveWorkout) {
-    if (!selected.length || bodyKg == null) return null;
-    return summarize(selected, bodyKg, rateLookup(entries, rates), live);
+    if (!selected.length || (bodyKg == null && selected.some(row => row.bodyKg == null))) return null;
+    return summarize(selected, bodyKg ?? 0, rateLookup(entries, rates), live);
 }
 
 // This is an input quality prompt, not a physiological threshold.
@@ -184,7 +202,8 @@ export function checkDuration(elapsed: number, workSeconds: number) {
     return elapsed >= 900 && workSeconds > 0 && workSeconds / elapsed < 0.1;
 }
 
-export function approx(kcal: number) {
+export function approx(kcal: number, detail?: (n: number) => string) {
+    if (detail && kcal >= 0.1 && kcal < 10) return "≈ " + detail(Math.round(kcal * 10) / 10) + " kcal";
     return (kcal === 0 ? "0" : kcal < 0.5 ? "< 1" : "≈ " + Math.round(kcal)) + " kcal";
 }
 
@@ -205,14 +224,15 @@ export function dailyCalories(rows: DailyRow[], input: { day: string; minutes: s
     const sessions = Array.from(groups, ([workoutId, entries]) => {
         const first = entries[0];
         // Keep showing performed sets and volume even before body weight is available.
-        const stats = summarize(entries, kg ?? 0, lookup, live);
+        const weight = sessionWeight(entries, kg, live);
+        const stats = summarize(entries, weight ?? 0, lookup, live);
         return { workoutId, restMode: first.restMode ?? "LIGHT", workoutType: first.workoutType ?? null, intensity: level(first), vigorous: !!first.vigorous,
-            ...stats, kcal: kg == null ? null : stats.total };
+            ...stats, bodyKg: weight, kcal: weight == null ? null : stats.total };
     });
     const running = live?.day === input.day;
     const pending = running && !groups.has(live.id) ? breakKcal(kg ?? 0, live.seconds) : 0;
     const training = sessions.length || running
-        ? kg == null ? null : Math.round(sessions.reduce((sum, s) => sum + s.total, pending))
+        ? sessions.some(s => s.kcal == null) || (running && kg == null) ? null : Math.round(sessions.reduce((sum, s) => sum + s.total, pending))
         : input.minutes.trim() ? lifting : null;
     const invalid = result.excluded === null || (!sessions.length && !running && input.minutes.trim() && lifting == null)
         || (input.steps.trim() && walking == null);

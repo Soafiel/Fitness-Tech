@@ -1,5 +1,5 @@
 export const english: Record<string, string> = {
-    "Dla 8 ćwiczeń z dostępnym 1RM używamy ciężaru względem maksimum. W pozostałych przypadkach przyjmujemy 4 s na powtórzenie i dobieramy MET do ruchu i intensywności. Przy ciężarach wysoka i bardzo wysoka mają ten sam limit 6 MET. Dla ćwiczeń z masą ciała limit to 7,5 MET.": "For 8 exercises with a known 1RM we use the relative load. Otherwise we assume 4 seconds per rep and use METs based on movement and intensity. High and very high effort are both capped at 6 METs for weight lifting. Bodyweight exercises are capped at 7.5 METs.",
+    "Dla 8 ćwiczeń z dostępnym 1RM wysiłek wynika z obciążenia względem maksimum. W pozostałych przypadkach zakładamy 4 s na powtórzenie i dobieramy MET do ruchu i intensywności. Dla przysiadów ze sztangą, martwego ciągu i RDL dodatkowo szacujemy wpływ ciężaru względem masy ciała.": "For 8 exercises with a known 1RM we use the relative load. Otherwise we assume 4 seconds per rep and use METs based on movement and intensity. For loaded squats, deadlifts and RDLs we also estimate the effect of the load relative to body weight.",
     "Kroki zrobione podczas treningu mogą zawyżać sumę. Możesz je odjąć od kalorii z kroków. Cel diety pozostaje bez zmian.": "Steps recorded during a workout can inflate the total. You can exclude them from walking calories. Your food goal stays the same.",
     "Ponad 90% czasu przypada na przerwy. Sprawdź czas treningu i liczbę zapisanych serii.": "Over 90% of the time is attributed to rest. Check your workout duration and logged sets.",
     "Trening zakończony": "Workout complete",
@@ -13,6 +13,7 @@ export const english: Record<string, string> = {
     "Zapisano aktywność": "Activity saved",
     "Na koncie zapiszesz ręczne wpisy kroków, wagi i minut.": "Save manual steps, weight and minutes to your account.",
     "Aktywne kcal": "Active kcal",
+    "Brak wagi z dnia treningu.": "No body weight recorded for this workout.",
     "Niska": "Light",
     "Bardzo wysoka": "Very vigorous",
     "Pompki": "Push-ups",
@@ -564,6 +565,7 @@ export const english: Record<string, string> = {
     "Pokaż wszystkie treningi": "Show all workouts",
     "Jak zmienia się Twoja siła?": "How is your strength changing?",
     "Dodaj pierwszą serię w zakładce Trening, żeby zobaczyć historię wyników i proponowane obciążenia.": "Log your first set in Workout to see your history and suggested loads.",
+    "Najwięcej powtórzeń w serii": "Most reps in one set",
     "Największy ciężar": "Heaviest lift",
     "Suma objętości": "Total volume",
     "Wyniki 1RM obejmują serie do 12 powtórzeń z zapasem. Objętość uwzględnia wszystkie wykonane powtórzenia.": "1RM estimates include sets of up to 12 reps including reps in reserve. Volume includes all completed reps.",

@@ -108,15 +108,15 @@ export function useDiary(guest: boolean, expire: () => void, demo = false) {
         });
     }
 
-    function finishWorkout(workoutId: string, day: string, seconds: number) {
+    function finishWorkout(workoutId: string, day: string, seconds: number, bodyKg?: number | null) {
         return run(async () => {
             const records = guest ? localRecords(data.sets, workoutId, day)
-                : await api<RecordLoad[]>("/api/sets/finish", { workoutId, day, seconds });
+                : await api<RecordLoad[]>("/api/sets/finish", { workoutId, day, seconds, bodyKg });
             setCompleted({ workoutId, day, records: records ?? [] });
             setData(state => ({
                 ...state,
                 sets: state.sets.map(item => item.workoutId === workoutId && item.day === day
-                    ? { ...item, durationSeconds: seconds } : item)
+                    ? { ...item, bodyKg: bodyKg ?? item.bodyKg, durationSeconds: seconds } : item)
             }));
         });
     }

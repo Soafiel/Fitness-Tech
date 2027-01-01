@@ -37,7 +37,7 @@ class EnergyController {
         this.endpoint = endpoint;
     }
 
-    record Logged(long id, LocalDate day, String exercise, double kg, int reps, Integer rir, Double recentMax) {
+    record Logged(long id, LocalDate day, String exercise, double kg, int reps, Integer rir, String workoutId, Double recentMax) {
     }
 
     @GetMapping("/api/energy")
@@ -46,11 +46,12 @@ class EnergyController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         var sets = db.sql("""
-                SELECT s.id, s.day, s.exercise, s.kg, s.reps, s.rir,
+                SELECT s.id, s.day, s.exercise, s.kg, s.reps, s.rir, s.workout_id::text AS workout_id,
                     (SELECT t.kg FROM training_sets t
                      WHERE t.owner = s.owner AND t.tested_max
                        AND lower(trim(t.exercise)) = lower(trim(s.exercise))
                        AND t.day BETWEEN s.day - 90 AND s.day
+                       AND (t.day < s.day OR t.workout_id IS NOT DISTINCT FROM s.workout_id)
                      ORDER BY t.day DESC, t.kg DESC LIMIT 1) AS recent_max
                 FROM training_sets s WHERE s.owner = :owner AND s.day IN (:days)
                 LIMIT 5001

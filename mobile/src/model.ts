@@ -4,7 +4,7 @@ import type { RestMode, WorkoutCategory } from "../../web/src/workouts/types.ts"
 export type Account = { nickname: string; email: string; consent: string; terms: string; workoutKey: string };
 export type Exercise = { exercise: string; kg: number; reps: number; sets: number };
 export type Plan = { workoutType?: WorkoutCategory; intensity?: Level; vigorous?: boolean; id: number; name: string; exercises: Exercise[] };
-export type Entry = Omit<Exercise, "sets"> & { id?: number; rir?: number | null; testedMax?: boolean; day: string; workoutId: string; restMode?: RestMode; workoutType?: WorkoutCategory; intensity?: Level; vigorous?: boolean; durationSeconds?: number };
+export type Entry = Omit<Exercise, "sets"> & { id?: number; rir?: number | null; testedMax?: boolean; day: string; workoutId: string; restMode?: RestMode; workoutType?: WorkoutCategory; intensity?: Level; vigorous?: boolean; bodyKg?: number | null; durationSeconds?: number };
 export type Portion = {
     name: string;
     grams: number;

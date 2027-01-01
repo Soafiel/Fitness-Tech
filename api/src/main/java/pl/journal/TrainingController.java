@@ -61,7 +61,8 @@ class TrainingController {
             @DecimalMin("0.1") @Max(1000) double kg, @Min(1) @Max(100) int reps, @Min(1) @Max(5) Integer fatigue,
             @Min(0) @Max(5) Integer rir, boolean testedMax, UUID workoutId, Integer durationSeconds,
             @Pattern(regexp = TYPES) String workoutType, boolean vigorous,
-            @Pattern(regexp = BREAKS) String restMode, @Pattern(regexp = LEVELS) String intensity) {
+            @Pattern(regexp = BREAKS) String restMode, @Pattern(regexp = LEVELS) String intensity,
+            @Min(30) @Max(400) Double bodyKg) {
         Entry {
             intensity = level(intensity, vigorous);
             vigorous = high(intensity);
@@ -78,7 +79,7 @@ class TrainingController {
         }
     }
 
-    static final String COLUMNS = "id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds, workout_type, intensity IN ('high', 'peak') AS vigorous, rest_mode, intensity";
+    static final String COLUMNS = "id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds, workout_type, intensity IN ('high', 'peak') AS vigorous, rest_mode, intensity, body_kg";
     static final String SELECT = "SELECT " + COLUMNS + " FROM training_sets";
 
     @GetMapping
@@ -111,7 +112,7 @@ class TrainingController {
 
     @GetMapping("/records")
     List<StrengthRecords.Best> records(@SessionAttribute long owner) {
-        var groups = db.sql(SELECT + " WHERE owner = ? ORDER BY day, id").param(owner).query(Entry.class)
+        var groups = db.sql(SELECT + " WHERE owner = ? AND NOT bodyweight_exercise(exercise) ORDER BY day, id").param(owner).query(Entry.class)
                 .list().stream().collect(Collectors.groupingBy(
                 item -> item.exercise().strip().toLowerCase(Locale.ROOT), TreeMap::new, Collectors.toList()));
         return groups.values().stream().map(StrengthRecords::summarize).toList();
@@ -140,11 +141,12 @@ class TrainingController {
 
     Entry insert(long owner, Entry entry, Integer seconds) {
         return db.sql("""
-                INSERT INTO training_sets(owner, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds, workout_type, intensity, rest_mode)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, 'LIGHT'))
-                RETURNING id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds, workout_type, intensity IN ('high', 'peak') AS vigorous, rest_mode, intensity
+                INSERT INTO training_sets(owner, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds, workout_type, intensity, rest_mode, body_kg)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, 'LIGHT'), coalesce(?, workout_weight(?, ?)))
+                RETURNING id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds, workout_type, intensity IN ('high', 'peak') AS vigorous, rest_mode, intensity, body_kg
                 """).params(owner, entry.day(), entry.exercise().strip(), entry.kg(), entry.reps(), entry.fatigue(),
-                        entry.rir(), entry.testedMax(), entry.workoutId(), seconds, entry.workoutType(), entry.intensity(), entry.restMode())
+                        entry.rir(), entry.testedMax(), entry.workoutId(), seconds, entry.workoutType(), entry.intensity(), entry.restMode(),
+                        entry.bodyKg(), owner, entry.day())
                 .query(Entry.class).single();
     }
 
@@ -169,7 +171,7 @@ class TrainingController {
         if (count == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
-    record Finish(@NotNull UUID workoutId, @NotNull LocalDate day, @NotNull @Min(0) Integer seconds) {
+    record Finish(@NotNull UUID workoutId, @NotNull LocalDate day, @NotNull @Max(86400) Integer seconds, @Min(30) @Max(400) Double bodyKg) {
     }
 
     record RecordLoad(String exercise, double kg, double previous) {}
@@ -178,9 +180,9 @@ class TrainingController {
     @PostMapping("/finish")
     List<RecordLoad> finish(@SessionAttribute long owner, @Valid @RequestBody Finish input) {
         int count = db.sql("""
-                UPDATE training_sets SET duration_seconds = ?
+                UPDATE training_sets SET duration_seconds = ?, body_kg = coalesce(?, body_kg, workout_weight(owner, day))
                 WHERE owner = ? AND workout_id = ? AND day = ?
-                """).params(input.seconds(), owner, input.workoutId(), input.day()).update();
+                """).params(input.seconds(), input.bodyKg(), owner, input.workoutId(), input.day()).update();
         if (count == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
@@ -189,6 +191,7 @@ class TrainingController {
                 WITH current_session AS (
                     SELECT lower(trim(exercise)) AS name, min(exercise) AS exercise, max(kg) AS kg, min(id) AS first_id
                     FROM training_sets WHERE owner = :owner AND day = :day AND workout_id = :id
+                    AND NOT bodyweight_exercise(exercise)
                     GROUP BY lower(trim(exercise))
                 )
                 SELECT s.exercise, s.kg, max(t.kg) AS previous
@@ -205,7 +208,7 @@ class TrainingController {
                 UPDATE training_sets SET day = ?, exercise = ?, kg = ?, reps = ?, fatigue = ?, rir = ?, tested_max =
                 ?
                 WHERE owner = ? AND id = ?
-                RETURNING id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds, workout_type, intensity IN ('high', 'peak') AS vigorous, rest_mode, intensity
+                RETURNING id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds, workout_type, intensity IN ('high', 'peak') AS vigorous, rest_mode, intensity, body_kg
                 """).params(entry.day(), entry.exercise().strip(), entry.kg(), entry.reps(), entry.fatigue(),
                         entry.rir(), entry.testedMax(), owner, id)
                 .query(Entry.class).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
