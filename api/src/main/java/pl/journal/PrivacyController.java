@@ -32,7 +32,7 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/privacy")
 class PrivacyController {
     static final String VERSION = "2026-12-19";
-    private static final List<String> TABLES = List.of("daily_goals", "plans", "schedule", "training_sets", "meals",
+    private static final List<String> TABLES = List.of("daily_goals", "daily_movement", "plans", "schedule", "training_sets", "meals",
             "favorites", "recipes", "water", "weights", "measurements", "journal_access");
     private static final Set<String> PUBLIC_PAGES = Set.of("home", "privacy", "terms", "cookies", "contact");
     private final MeterRegistry metrics;

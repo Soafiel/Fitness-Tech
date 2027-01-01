@@ -26,6 +26,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 @RestController
@@ -42,20 +43,28 @@ class PlanController {
     }
 
     record Plan(long id, @NotBlank @Size(max = 80) String name,
-            @NotNull @Size(min = 1, max = 30) List<@NotNull @Valid Exercise> exercises) {
+            @NotNull @Size(min = 1, max = 30) List<@NotNull @Valid Exercise> exercises,
+            @Pattern(regexp = TrainingController.TYPES) String workoutType, boolean vigorous,
+            @Pattern(regexp = TrainingController.LEVELS) String intensity) {
+        Plan {
+            intensity = TrainingController.level(intensity, vigorous);
+            vigorous = TrainingController.high(intensity);
+        }
     }
 
     @GetMapping
     List<Plan> list(@SessionAttribute long owner) {
         Map<Long, Plan> plans = new LinkedHashMap<>();
         db.sql("""
-                SELECT p.id, p.name, e.exercise, e.sets, e.reps, e.kg
+                SELECT p.id, p.name, p.workout_type, p.intensity, e.exercise, e.sets, e.reps, e.kg
                 FROM plans p JOIN exercises e ON e.plan_id = p.id
                 WHERE p.owner = ? ORDER BY p.id DESC, e.id
                 """).param(owner).query((RowCallbackHandler) row -> {
                     long id = row.getLong("id");
                     String name = row.getString("name");
-                    Plan plan = plans.computeIfAbsent(id, key -> new Plan(key, name, new ArrayList<>()));
+                    String type = row.getString("workout_type");
+                    String intensity = row.getString("intensity");
+                    Plan plan = plans.computeIfAbsent(id, key -> new Plan(key, name, new ArrayList<>(), type, TrainingController.high(intensity), intensity));
                     plan.exercises().add(new Exercise(row.getString("exercise"), row.getInt("sets"),
                             row.getInt("reps"), row.getDouble("kg")));
                 });
@@ -65,15 +74,16 @@ class PlanController {
     @PostMapping
     @Transactional
     Plan create(@SessionAttribute long owner, @RequestBody @Valid Plan plan) {
-        long id = db.sql("INSERT INTO plans(owner, name) VALUES (?, ?) RETURNING id")
-                .params(owner, plan.name()).query(Long.class).single();
+        long id = db.sql("INSERT INTO plans(owner, name, workout_type, intensity) VALUES (?, ?, ?, ?) RETURNING id")
+                .params(owner, plan.name(), plan.workoutType(), plan.intensity()).query(Long.class).single();
         return saveExercises(id, plan);
     }
 
     @PutMapping("/{id}")
     @Transactional
     Plan update(@SessionAttribute long owner, @PathVariable long id, @RequestBody @Valid Plan plan) {
-        if (db.sql("UPDATE plans SET name = ? WHERE owner = ? AND id = ?").params(plan.name(), owner, id).update() != 1) {
+        if (db.sql("UPDATE plans SET name = ?, workout_type = ?, intensity = ? WHERE owner = ? AND id = ?")
+                .params(plan.name(), plan.workoutType(), plan.intensity(), owner, id).update() != 1) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         db.sql("DELETE FROM exercises WHERE plan_id = ?").param(id).update();
@@ -85,7 +95,7 @@ class PlanController {
             db.sql("INSERT INTO exercises(plan_id, exercise, sets, reps, kg) VALUES (?, ?, ?, ?, ?)")
                     .params(id, item.exercise(), item.sets(), item.reps(), item.kg()).update();
         }
-        return new Plan(id, plan.name(), plan.exercises());
+        return new Plan(id, plan.name(), plan.exercises(), plan.workoutType(), plan.vigorous(), plan.intensity());
     }
 
     @DeleteMapping("/{id}")

@@ -114,7 +114,7 @@ class DiaryTest {
         String path = "/api/energy?days=2026-03-16,2026-03-17";
         http.perform(get(path)).andExpect(status().isUnauthorized());
         http.perform(get(path).session(user)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
-        assertEquals(10, db.sql("SELECT count(*) FROM exercise_energy").query(Integer.class).single());
+        assertEquals(16, db.sql("SELECT count(*) FROM exercise_energy").query(Integer.class).single());
         http.perform(get("/api/energy?days=" + "2026-03-16,".repeat(8) + "2026-03-17").session(user))
                 .andExpect(status().isBadRequest());
     }
@@ -140,6 +140,8 @@ class DiaryTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andReturn();
         var energy = json.readTree(result.getResponse().getContentAsString()).get(row.toString());
         assertEquals("profile", energy.get("method").asString());
+        assertEquals(80, energy.get("relative").asDouble(), 1e-8);
+        assertEquals(8 * 60 * 0.44 / 8.64, energy.get("seconds").asDouble(), 1e-8);
         assertEquals((11.41 / 78.67 - 1.0 / 60) * 8 * 0.44 / 8.64, energy.get("perKg").asDouble(), 1e-8);
     }
 
@@ -154,10 +156,10 @@ class DiaryTest {
         String payload = """
                 {"version":"2026-12-19","health":true,"guest":{
                     "workoutKey":"%s","batchId":"%s","goals":{"waterMl":2300,"body":null},
-                    "plans":[{"id":999991,"name":"A","exercises":[{"exercise":"Press","sets":3,"kg":62.5,"reps":8}]}],
+                    "plans":[{"id":999991,"name":"A","workoutType":"PUSH","vigorous":true,"exercises":[{"exercise":"Press","sets":3,"kg":62.5,"reps":8}]}],
                     "schedule":[{"day":"2026-12-21","planId":999991}],
                     "sets":[{"day":"2026-12-21","exercise":"Press","kg":62.5,"reps":8,
-                        "workoutId":"%s","durationSeconds":122}],
+                        "workoutId":"%s","workoutType":"PUSH","vigorous":true,"durationSeconds":122}],
                     "meals":[{"day":"2026-12-21","name":"Rice","source":"manual","grams":150,"calories":220}],
                     "favorites":[{"day":"2026-12-21","name":"Milk","source":"manual","grams":100,"calories":55}],
                     "recipes":[{"name":"Rice","portions":1,"yieldGrams":150,
@@ -185,12 +187,103 @@ class DiaryTest {
             http.perform(get("/api/" + endpoint).session(other)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         }
         http.perform(get("/api/water").session(login)).andExpect(jsonPath("$.length()").value(2));
-        http.perform(get("/api/sets").session(login)).andExpect(jsonPath("$[0].durationSeconds").value(122));
+        http.perform(get("/api/sets").session(login)).andExpect(jsonPath("$[0].durationSeconds").value(122))
+                .andExpect(jsonPath("$[0].workoutType").value("PUSH"))
+                .andExpect(jsonPath("$[0].vigorous").value(true));
+        http.perform(get("/api/plans").session(login)).andExpect(jsonPath("$[0].workoutType").value("PUSH"))
+                .andExpect(jsonPath("$[0].vigorous").value(true));
         http.perform(get("/api/start").session(login)).andExpect(jsonPath("$.goals.waterMl").value(2300));
         assertEquals(1, db.sql("""
                 SELECT count(*) FROM schedule s JOIN plans p ON p.id = s.plan_id
                 WHERE p.owner = ? AND s.owner = ? AND p.name = 'A'
                 """).params(id, id).query(Integer.class).single());
+    }
+
+    @Test
+    void filtersSessionsBeforePaginationAndKeepsOldEntries() throws Exception {
+        var user = auth("register", credentials());
+        String entry = """
+                {"day":"2026-03-01","exercise":"Press","kg":55,"reps":6,"workoutType":"PUSH","workoutId":"%s"}
+                """.formatted(UUID.randomUUID());
+        write(user, "/api/sets", entry).andExpect(jsonPath("$.workoutType").value("PUSH"));
+        write(user, "/api/sets", entry.replace("PUSH", "PULL")).andExpect(status().isConflict());
+        write(user, "/api/sets", entry.replace("PUSH", "invalid")).andExpect(status().isBadRequest());
+        db.sql("""
+                INSERT INTO training_sets(owner, day, exercise, kg, reps)
+                SELECT ?, date '2026-03-01' + n, 'Row', 40, 8 FROM generate_series(1, 12) n
+                """).param(user.getAttribute("owner")).update();
+        http.perform(get("/api/workout-days?end=2026-03-15&workoutType=PUSH").session(user))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0]").value("2026-03-01"));
+        http.perform(get("/api/sets?workoutType=PUSH&limit=1").session(user)).andExpect(jsonPath("$[0].exercise").value("Press"));
+        http.perform(get("/api/sets?workoutType=PULL").session(user)).andExpect(jsonPath("$").isEmpty());
+        http.perform(get("/api/sets?limit=20").session(user)).andExpect(jsonPath("$.length()").value(13));
+    }
+
+    @Test
+    void dailyStepsAndIntensityArePrivateAndBounded() throws Exception {
+        var user = auth("register", credentials());
+        var other = auth("register", credentials());
+        String path = "/api/movement?day=2026-03-04";
+        String data = """
+                {"day":"2026-03-03","steps":6000,"excluded":350,"kg":80.5,"intensity":"peak","minutes":45}
+                """;
+        for (String invalid : java.util.List.of(data.replace("350", "6001"), data.replace("peak", "fast"))) {
+            http.perform(put("/api/movement").session(user).header("X-Journal","1")
+                    .contentType("application/json").content(invalid)).andExpect(status().isBadRequest());
+        }
+        for (String body : java.util.List.of(data, data.replace("6000", "8000"))) {
+            http.perform(put("/api/movement").session(user).header("X-Journal","1")
+                    .contentType("application/json").content(body)).andExpect(status().isOk());
+        }
+        http.perform(get(path).session(other)).andExpect(jsonPath("$.days").isEmpty());
+        http.perform(get(path).session(user)).andExpect(jsonPath("$.days.length()").value(1))
+                .andExpect(jsonPath("$.days[0].steps").value(8000));
+        http.perform(get("/api/movement?day=2026-03-09").session(user)).andExpect(jsonPath("$.days").isEmpty());
+        http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/movement?day=2026-03-03").session(user).header("X-Journal","1")).andExpect(status().isOk());
+        http.perform(get(path).session(user)).andExpect(jsonPath("$.days").isEmpty());
+
+        var id = UUID.randomUUID();
+        String entry = """
+                {"day":"2026-03-03","exercise":"RDL","kg":55,"reps":6,"intensity":"low","workoutId":"%s"}
+                """.formatted(id);
+        write(user, "/api/sets", entry.replace("low","unknown")).andExpect(status().isBadRequest());
+        write(user, "/api/sets", entry).andExpect(jsonPath("$.intensity").value("low"));
+        var next = UUID.randomUUID();
+        write(user, "/api/sets", entry.replace("low","peak").replace("55,", "60,").replace(id.toString(), next.toString()))
+                .andExpect(jsonPath("$.vigorous").value(true)).andExpect(jsonPath("$.intensity").value("peak"));
+        write(user, "/api/sets/finish", """
+                {"day":"2026-03-03","seconds":600,"workoutId":"%s"}
+                """.formatted(next)).andExpect(jsonPath("$[0].kg").value(60)).andExpect(jsonPath("$[0].previous").value(55));
+        http.perform(get(path).session(user)).andExpect(jsonPath("$.prior.length()").value(2));
+        http.perform(get(path).session(other)).andExpect(jsonPath("$.prior").isEmpty());
+    }
+
+    @Test
+    void changesIntensityOnlyForTheOwnersSelectedWorkout() throws Exception {
+        var user = auth("register", credentials());
+        var other = auth("register", credentials());
+        var id = UUID.randomUUID();
+        String entry = """
+                {"day":"2026-03-01","exercise":"RDL","kg":55,"reps":6,"workoutType":"LEGS","workoutId":"%s"}
+                """.formatted(id);
+        write(user, "/api/sets", entry).andExpect(status().isOk());
+        write(user, "/api/sets", entry.replace("RDL", "Siady")).andExpect(status().isOk());
+        write(user, "/api/sets", entry.replace(id.toString(), UUID.randomUUID().toString())).andExpect(status().isOk());
+        String settings = """
+                {"day":"2026-03-01","workoutId":"%s","workoutType":"LOWER","vigorous":true,"restMode":"STILL","seconds":1800}
+                """.formatted(id);
+        http.perform(put("/api/sets/workout").session(user).header("X-Journal", "1")
+                .contentType("application/json").content(settings.replace("STILL", "bogus"))).andExpect(status().isBadRequest());
+        http.perform(put("/api/sets/workout").session(other).header("X-Journal", "1")
+                .contentType("application/json").content(settings)).andExpect(status().isNotFound());
+        http.perform(put("/api/sets/workout").session(user).header("X-Journal", "1")
+                .contentType("application/json").content(settings)).andExpect(status().isOk());
+        http.perform(get("/api/sets").session(user)).andExpect(jsonPath("$[0].vigorous").value(false))
+                .andExpect(jsonPath("$[1].vigorous").value(true)).andExpect(jsonPath("$[2].vigorous").value(true))
+                .andExpect(jsonPath("$[2].workoutType").value("LOWER"))
+                .andExpect(jsonPath("$[0].restMode").value("LIGHT"))
+                .andExpect(jsonPath("$[1].durationSeconds").value(1800))
+                .andExpect(jsonPath("$[2].restMode").value("STILL"));
     }
 
     @Test

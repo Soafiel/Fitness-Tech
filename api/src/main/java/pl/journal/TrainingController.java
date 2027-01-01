@@ -32,11 +32,25 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 @RestController
 @RequestMapping("/api/sets")
 class TrainingController {
+    static final String LEVELS = "low|regular|high|peak";
+
+    // Previous mobile builds and exported plans only carried a boolean.
+    static String level(String intensity, boolean vigorous) {
+        return intensity != null ? intensity : vigorous ? "high" : "regular";
+    }
+
+    static boolean high(String intensity) {
+        return "high".equals(intensity) || "peak".equals(intensity);
+    }
+
+    static final String BREAKS = "STILL|LIGHT|WALK";
+    static final String TYPES = "FBW|UPPER|LOWER|PUSH|PULL|LEGS|OTHER";
     private final JdbcClient db;
 
     TrainingController(JdbcClient db) {
@@ -45,7 +59,14 @@ class TrainingController {
 
     record Entry(long id, @NotNull LocalDate day, @NotBlank @Size(max = 80) String exercise,
             @DecimalMin("0.1") @Max(1000) double kg, @Min(1) @Max(100) int reps, @Min(1) @Max(5) Integer fatigue,
-            @Min(0) @Max(5) Integer rir, boolean testedMax, UUID workoutId, Integer durationSeconds) {
+            @Min(0) @Max(5) Integer rir, boolean testedMax, UUID workoutId, Integer durationSeconds,
+            @Pattern(regexp = TYPES) String workoutType, boolean vigorous,
+            @Pattern(regexp = BREAKS) String restMode, @Pattern(regexp = LEVELS) String intensity) {
+        Entry {
+            intensity = level(intensity, vigorous);
+            vigorous = high(intensity);
+        }
+
         int effective() {
             return reps + (rir == null ? 0 : rir);
         }
@@ -57,12 +78,14 @@ class TrainingController {
         }
     }
 
-    static final String COLUMNS = "id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds";
+    static final String COLUMNS = "id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds, workout_type, intensity IN ('high', 'peak') AS vigorous, rest_mode, intensity";
     static final String SELECT = "SELECT " + COLUMNS + " FROM training_sets";
 
     @GetMapping
-    List<Entry> list(@SessionAttribute long owner, HistoryPage page, @RequestParam(required = false) String exercise) {
+    List<Entry> list(@SessionAttribute long owner, HistoryPage page, @RequestParam(required = false) String exercise,
+            @RequestParam(required = false) @Pattern(regexp = TYPES) String workoutType) {
         String filter = exercise == null ? "" : " AND lower(trim(exercise)) = lower(trim(:exercise))";
+        if (workoutType != null) filter += " AND workout_type = :workoutType";
         var query = page.bind(db.sql(SELECT + HistoryPage.RANGE + filter + HistoryPage.ORDER), owner);
         if (exercise != null) {
             if (exercise.isBlank() || exercise.length() > 80) {
@@ -70,6 +93,7 @@ class TrainingController {
             }
             query.param("exercise", exercise);
         }
+        if (workoutType != null) query.param("workoutType", workoutType);
         return query.query(Entry.class).list();
     }
 
@@ -99,6 +123,13 @@ class TrainingController {
     @PostMapping
     @Transactional
     Logged create(@SessionAttribute long owner, @Valid @RequestBody Entry entry) {
+        if (entry.workoutId() != null) {
+            boolean conflict = db.sql("""
+                    SELECT EXISTS(SELECT 1 FROM training_sets WHERE owner = ? AND day = ?
+                        AND workout_id = ? AND (workout_type IS DISTINCT FROM ? OR intensity <> ? OR rest_mode <> coalesce(?, 'LIGHT')))
+                    """).params(owner, entry.day(), entry.workoutId(), entry.workoutType(), entry.intensity(), entry.restMode()).query(Boolean.class).single();
+            if (conflict) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
         var saved = insert(owner, entry, null);
         var history = db.sql(SELECT + """
                  WHERE owner = ? AND lower(trim(exercise)) = lower(trim(?))
@@ -109,19 +140,43 @@ class TrainingController {
 
     Entry insert(long owner, Entry entry, Integer seconds) {
         return db.sql("""
-                INSERT INTO training_sets(owner, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                RETURNING id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds
+                INSERT INTO training_sets(owner, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds, workout_type, intensity, rest_mode)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, 'LIGHT'))
+                RETURNING id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds, workout_type, intensity IN ('high', 'peak') AS vigorous, rest_mode, intensity
                 """).params(owner, entry.day(), entry.exercise().strip(), entry.kg(), entry.reps(), entry.fatigue(),
-                        entry.rir(), entry.testedMax(), entry.workoutId(), seconds)
+                        entry.rir(), entry.testedMax(), entry.workoutId(), seconds, entry.workoutType(), entry.intensity(), entry.restMode())
                 .query(Entry.class).single();
+    }
+
+    record Settings(@NotNull LocalDate day, @NotNull UUID workoutId,
+            @Pattern(regexp = TYPES) String workoutType, @NotNull Boolean vigorous,
+            @Pattern(regexp = BREAKS) String restMode, @Min(0) @Max(86400) Integer seconds,
+            @Pattern(regexp = LEVELS) String intensity) {
+        Settings {
+            if (intensity != null) vigorous = high(intensity);
+            intensity = level(intensity, Boolean.TRUE.equals(vigorous));
+        }
+    }
+
+    @PutMapping("/workout")
+    void settings(@SessionAttribute long owner, @Valid @RequestBody Settings input) {
+        int count = db.sql("""
+                UPDATE training_sets SET workout_type = ?, intensity = ?,
+                    rest_mode = coalesce(?, rest_mode), duration_seconds = coalesce(?, duration_seconds)
+                WHERE owner = ? AND day = ? AND workout_id = ?
+                """).params(input.workoutType(), input.intensity(), input.restMode(), input.seconds(),
+                        owner, input.day(), input.workoutId()).update();
+        if (count == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
     record Finish(@NotNull UUID workoutId, @NotNull LocalDate day, @NotNull @Min(0) Integer seconds) {
     }
 
+    record RecordLoad(String exercise, double kg, double previous) {}
+
+    @Transactional
     @PostMapping("/finish")
-    void finish(@SessionAttribute long owner, @Valid @RequestBody Finish input) {
+    List<RecordLoad> finish(@SessionAttribute long owner, @Valid @RequestBody Finish input) {
         int count = db.sql("""
                 UPDATE training_sets SET duration_seconds = ?
                 WHERE owner = ? AND workout_id = ? AND day = ?
@@ -129,6 +184,19 @@ class TrainingController {
         if (count == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+        // Compare with earlier sessions only. Multiple sets cannot create multiple records.
+        return db.sql("""
+                WITH current_session AS (
+                    SELECT lower(trim(exercise)) AS name, min(exercise) AS exercise, max(kg) AS kg, min(id) AS first_id
+                    FROM training_sets WHERE owner = :owner AND day = :day AND workout_id = :id
+                    GROUP BY lower(trim(exercise))
+                )
+                SELECT s.exercise, s.kg, max(t.kg) AS previous
+                FROM current_session s JOIN training_sets t ON lower(trim(t.exercise)) = s.name
+                WHERE t.owner = :owner AND (t.day < :day OR (t.day = :day AND t.id < s.first_id))
+                GROUP BY s.exercise, s.kg HAVING s.kg > max(t.kg) ORDER BY s.exercise
+                """).param("owner", owner).param("id", input.workoutId()).param("day", input.day())
+                .query(RecordLoad.class).list();
     }
 
     @PutMapping("/{id}")
@@ -137,7 +205,7 @@ class TrainingController {
                 UPDATE training_sets SET day = ?, exercise = ?, kg = ?, reps = ?, fatigue = ?, rir = ?, tested_max =
                 ?
                 WHERE owner = ? AND id = ?
-                RETURNING id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds
+                RETURNING id, day, exercise, kg, reps, fatigue, rir, tested_max, workout_id, duration_seconds, workout_type, intensity IN ('high', 'peak') AS vigorous, rest_mode, intensity
                 """).params(entry.day(), entry.exercise().strip(), entry.kg(), entry.reps(), entry.fatigue(),
                         entry.rir(), entry.testedMax(), owner, id)
                 .query(Entry.class).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
