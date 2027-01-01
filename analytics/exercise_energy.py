@@ -48,7 +48,8 @@ def key(name):
 def rate(row, profile, fallback, maximum):
     # Return active kcal/kg. Clients can apply a weight correction without
     # sending body mass or triggering a new request on every keystroke.
-    relative = min(80, 100 * row.kg / maximum) if maximum else 0
+    ratio = 100 * row.kg / maximum if maximum else None
+    relative = min(80, ratio or 0)
     if profile.rates and profile.minutes and profile.reps and relative >= 12:
         gross = float(np.interp(relative, LOADS, profile.rates))
         fraction = max(0, (relative - 24) / 56)
@@ -56,11 +57,13 @@ def rate(row, profile, fallback, maximum):
             60 * profile.minutes / profile.reps - SECONDS_PER_REP
         )
         per_minute = max(0, gross / REFERENCE_KG - 1 / 60)
-        return {"perKg": per_minute * row.reps * seconds / 60, "method": "profile"}
+        return {"perKg": per_minute * row.reps * seconds / 60, "method": "profile",
+                "seconds": seconds * row.reps, "relative": ratio}
 
     # Compendium 02052/02054. Never substitute the half squat for a full squat.
     met = profile.met or fallback.met
-    return {"perKg": (met - 1) * row.reps * SECONDS_PER_REP / 3600, "method": "met"}
+    return {"perKg": (met - 1) * row.reps * SECONDS_PER_REP / 3600, "method": "met",
+            "seconds": row.reps * SECONDS_PER_REP, "relative": ratio}
 
 
 def calculate(request: EnergyRequest):
