@@ -16,7 +16,7 @@ module.exports = {
         bundleIdentifier: identifier,
         entitlements: { "com.apple.developer.healthkit": true },
         infoPlist: {
-            NSHealthShareUsageDescription: "Fitness-Tech odczytuje liczbę kroków z dzisiaj, aby pokazać ją na urządzeniu.",
+            NSHealthShareUsageDescription: "Fitness-Tech odczytuje liczbę kroków z bieżącego tygodnia, aby pokazać ją na urządzeniu.",
             NSFaceIDUsageDescription: "Otwórz swoją sesję Fitness-Tech za pomocą Face ID.",
             NSSupportsLiveActivities: true,
             ...(local && { NSAppTransportSecurity: { NSAllowsLocalNetworking: true } })

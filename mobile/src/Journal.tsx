@@ -1,4 +1,7 @@
-import { approx, setEnergy, type Rates } from "../../web/src/energy/sets";
+import { level, effortFields, type Level, updateWorkout, type RestMode, type WorkoutCategory } from "../../web/src/workouts/types";
+import { approx, breakKcal, setEnergy, type Rates } from "../../web/src/energy/sets";
+import { Weekly } from "./Weekly";
+import { asInput, localRecords, manualMovement, weekDates, weekStats, type Week } from "../../web/src/energy/week";
 import { ActiveCalories } from "./ActiveCalories";
 import { estimate, inputsFor, type ActivityInput } from "../../web/src/energy/estimate";
 import { randomUUID } from "expo-crypto";
@@ -11,12 +14,12 @@ import {
 } from "./device";
 import { GuestRegistration, type Session } from "./Login";
 import { Meals } from "./Meals";
-import { defaults, empty, guestBatch, localDay, secondsLeft, time, type Exercise, type GuestBatch, type GuestHistory, type Settings } from "./model";
+import { defaults, empty, guestBatch, localDay, secondsLeft, time, type Entry, type Exercise, type GuestBatch, type GuestHistory, type Settings } from "./model";
 import { Training } from "./Training";
 import { Button, Documents, Label, Page, report, Section, styles, Toggle, useColors, useTask } from "./ui";
 
 const tabs = ["Dziś", "Trening", "Dieta", "Konto"];
-type Workout = { id: string; start: number; day: string; end: number; pause: number };
+type Workout = { restMode?: RestMode; intensity: Level; workoutType: WorkoutCategory; id: string; start: number; day: string; end: number; pause: number };
 const options: Record<keyof Settings, string> = {
     steps: expoGo ? "Kroki z iPhone’a" : Platform.OS === "ios" ? "Kroki z Apple Health" : "Kroki z Health Connect",
     widget: "Podsumowanie na widżecie",
@@ -51,7 +54,27 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
     const [reading, setReading] = useState<{ day: string; count: number | null }>();
     const steps = settings.steps && reading?.day === day ? reading.count : null;
     const [activity, setActivity] = useState<ActivityInput>();
-    const draft = inputsFor(day, activity);
+    const [week, setWeek] = useState<Week<Entry>>({ days: [], prior: [] });
+    const [localSteps, setLocalSteps] = useState<Record<string, number | null>>({});
+    const [notice, setNotice] = useState("");
+    const draft = activity?.day === day ? inputsFor(day, activity) : asInput(day, week.days);
+    const [priorRates, setPriorRates] = useState<Rates>();
+    useEffect(() => {
+        if (!account || locked || !foreground) return;
+        let cancelled = false;
+        client.movement(day).then(async data => {
+            if (cancelled) return;
+            setWeek(data);
+            if (data.prior.length) {
+                const previous = await client.energy([...new Set(data.prior.map(s => s.day))].join(",")).catch(() => undefined);
+                if (!cancelled) setPriorRates(previous);
+            }
+        }).catch(error => {
+            if (!cancelled && error instanceof Expired) exit();
+            else if (!cancelled) setNotice("Nie udało się pobrać historii aktywności.");
+        });
+        return () => { cancelled = true; };
+    }, [account, day, foreground, locked, client]);
     const [rates, setRates] = useState<Rates>();
     useEffect(() => {
         if (!account || !diary.sets.length || locked || !foreground) return;
@@ -171,7 +194,10 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
     }, [workout, now]);
 
     async function change(key: keyof Settings, value: boolean) {
-        if (key === "steps") setReading(value ? { day, count: await countSteps(true) } : undefined);
+        if (key === "steps") {
+            if (!value) setLocalSteps({});
+            setReading(value ? { day, count: await countSteps(true) } : undefined);
+        }
         if (value && (["rest", "training", "water"].includes(key) || (key === "clock" && Platform.OS === "android"))) {
             await allowAlerts();
         }
@@ -184,11 +210,11 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
         setSettings(next);
     }
 
-    async function writeSet(item: Exercise, rest: number) {
+    async function writeSet(item: Exercise, rest: number, workoutType: WorkoutCategory, intensity: Level) {
         const start = Date.now();
-        const current = workout || { id: randomUUID(), start, day: localDay() };
+        const current = workout || { id: randomUUID(), start, day: localDay(), workoutType, intensity };
         const { exercise, kg, reps } = item;
-        const entry = { day: current.day, workoutId: current.id, exercise, kg, reps };
+        const entry = { day: current.day, workoutId: current.id, restMode: workout?.restMode ?? "LIGHT" as const, workoutType: current.workoutType, ...effortFields(current.intensity), exercise, kg, reps };
         const row = account ? await client.addSet(entry) : entry;
         if (guest) history.current.sets.push(row);
         generation.current++;
@@ -200,18 +226,29 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
     async function finish() {
         if (!workout) return;
         const duration = Math.max(0, Math.floor((Date.now() - workout.start) / 1000));
-        if (account) await client.finish(workout.id, workout.day, duration);
+        if (!diary.sets.some(row => row.workoutId === workout.id) && workout.day === day) {
+            setWorkout(undefined);
+            return;
+        }
+        const records = account ? await client.finish(workout.id, workout.day, duration)
+            : localRecords(guest ? history.current.sets : [...diary.sets].reverse(), workout.id, workout.day);
         if (guest) history.current.sets = history.current.sets.map(row => row.workoutId === workout.id
             ? { ...row, durationSeconds: duration } : row);
         generation.current++;
         setDiary(d => ({ ...d, sets: d.sets.map(row => row.workoutId === workout.id
             ? { ...row, durationSeconds: duration } : row) }));
-        const { lifting, kg } = estimate({ ...draft, minutes: "" }, diary.weightKg, duration);
-        const energy = setEnergy(diary.sets, kg, rates, diary.sets.filter(s => s.workoutId === workout.id));
+        const { kg } = estimate(draft, diary.weightKg, 0);
+        const energy = setEnergy(diary.sets, kg ?? 0, rates, diary.sets.filter(s => s.workoutId === workout.id),
+            { id: workout.id, day: workout.day, seconds: duration });
         setWorkout(undefined);
-        Alert.alert("Trening zakończony", "Czas treningu · " + time(duration)
-            + (energy ? "\nSuma serii bez przerw · " + approx(energy.total)
-                : lifting == null ? "" : "\nAktywne kalorie · ≈ " + lifting + " kcal"));
+        Alert.alert("Trening zakończony", "Czas treningu · " + (duration ? time(duration) : "—")
+            + (energy ? "\nSerie · " + energy.sets + "   Powtórzenia · " + energy.reps
+                + "\nObjętość · " + Number(energy.volume.toFixed(2)) + " kg"
+                + "\n" + [...new Set(energy.items.map(item => item.muscles).filter(Boolean))].join(" · ") : "")
+            + (records ?? []).map(row => "\nRekord ciężaru · " + row.exercise + " " + row.previous + " → " + row.kg + " kg").join("")
+            + (energy && kg ? "\nCały trening · " + approx(energy.total) + "\nSerie · " + approx(energy.series)
+                + "\nPrzerwy i zmiany ćwiczeń · " + approx(energy.rest) : "")
+            + (energy && energy.workSeconds > duration ? "\nCzas serii przekracza czas stopera. Liczymy tylko zapisane serie." : ""));
     }
 
     async function water(ml: number) {
@@ -230,6 +267,17 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
         }
     }
 
+    const live = workout && { id: workout.id, day: workout.day, seconds: Math.max(0, Math.floor((now - workout.start) / 1000)) };
+    const bodyKg = estimate(draft, diary.weightKg, 0).kg;
+    const liveEnergy = live && bodyKg != null ? setEnergy(diary.sets, bodyKg, rates,
+        diary.sets.filter(row => row.workoutId === live.id), live)?.total ?? breakKcal(bodyKg, live.seconds) : null;
+    const manual = manualMovement(draft, diary.weightKg, !!diary.sets.length || !!live);
+    async function store(value: ReturnType<typeof manualMovement>) {
+        await client.saveMovement(day, value);
+        setWeek(current => ({ ...current, days: [...current.days.filter(item => item.day !== day), ...(value ? [value] : [])] }));
+        if (!value) setActivity(undefined);
+        setNotice(value ? "Zapisano aktywność" : "Usunięto wpis");
+    }
     const remaining = workout && (workout.pause || secondsLeft(workout.end, now));
     const total = (key: "calories" | "protein" | "fat" | "carbs") => {
         const sum = diary.meals.reduce((result, meal) => result + (meal[key] || 0), 0);
@@ -250,6 +298,7 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
         {workout && <View style={[styles.row, { backgroundColor: c.paper, paddingHorizontal: 16, minHeight: 54 }]}>
             <View style={styles.main}>
                 <Label kind="accent">{remaining ? "Przerwa " + time(remaining) : "Trening " + time(Math.max(0, Math.floor((now - workout.start) / 1000)))}</Label>
+                {liveEnergy != null && <Label kind="bold">{approx(liveEnergy)}</Label>}
             </View>
             {!!remaining && <>
                 <Button small label={workout.pause ? "Wznów" : "Pauza"} onPress={() => setWorkout(workout.pause
@@ -284,12 +333,44 @@ export function Journal({ session, exit, enter }: { session: Session; exit: () =
                     </View>)}
                 </View>
             </Section>
-            <ActiveCalories key={day} rates={rates} diary={diary} draft={draft} change={setActivity} sensor={steps}
+            <ActiveCalories live={live} key={day} rates={rates} diary={diary} draft={draft} change={value => { setActivity(value); setNotice(""); }} sensor={steps}
+                save={settings => run(async () => {
+                    if (account) await client.saveWorkout(settings);
+                    if (guest) history.current.sets = updateWorkout(history.current.sets, settings);
+                    generation.current++;
+                    setDiary(d => ({ ...d, sets: updateWorkout(d.sets, settings) }));
+                    setWorkout(current => current?.id === settings.workoutId
+                        ? { ...current, restMode: settings.restMode, intensity: level(settings), workoutType: settings.workoutType } : current);
+                })}
                 source={options.steps} enabled={settings.steps} busy={busy}
                 enable={showOption("steps", !!account) ? () => run(() => change("steps", true)) : undefined} />
+            {account && <>
+                <Label kind="muted">Na koncie zapiszesz ręczne wpisy kroków, wagi i minut. Odczyty z telefonu pozostają na urządzeniu.</Label>
+                <Button small disabled={!manual || busy} label="Zapisz aktywność dnia" onPress={() => run(() => store(manual))} />
+                {week.days.some(row => row.day === day) && <Button small disabled={busy} label="Usuń wpis aktywności" onPress={() => run(() => store(null))} />}
+                {!!notice && <Label kind="muted">{notice}</Label>}
+            </>}
+            <Weekly rows={weekStats(account ? [...week.prior, ...diary.sets] : guest ? history.current.sets : diary.sets,
+                week.days, draft, diary.weightKg, { ...priorRates, ...rates }, live, settings.steps ? { ...localSteps, [day]: steps } : undefined)} />
+            {settings.steps && weekDates(day)[0] < day && <Button small disabled={busy} label="Odczytaj kroki z tego tygodnia" onPress={() => run(async () => {
+                const dates = weekDates(day).filter(d => d < day);
+                const values: Record<string, number | null> = {};
+                for (const [i, date] of dates.entries()) values[date] = await countSteps(false, dates.length - i);
+                setLocalSteps(values);
+            })} />}
             {account && <Button small label="Odśwież dane" disabled={busy} onPress={() => run(reload)} />}
-        </Page> : tab === 1 ? <Training rates={rates} bodyKg={estimate(draft, diary.weightKg, 0).kg}
-            active={!!workout} diary={diary} busy={busy} run={run}
+        </Page> : tab === 1 ? <Training rates={rates} bodyKg={bodyKg} live={live}
+            start={(workoutType, intensity) => {
+                const start = Date.now();
+                setNow(start);
+                setWorkout({ id: randomUUID(), start, day, workoutType, intensity, end: 0, pause: 0 });
+            }}
+            defaults={draft} activeEffort={workout?.intensity} activeType={workout?.workoutType} diary={diary} busy={busy} run={run}
+            loadHistory={async (end, type) => {
+                if (account) return client.workoutHistory(end, type);
+                const sets = guest ? [...history.current.sets].reverse() : diary.sets;
+                return { sets: sets.filter(row => row.day <= end && (!type || row.workoutType === type)) };
+            }}
             book={async planId => {
                 if (account) await client.book(planId, day);
                 if (guest) history.current.schedule.push({ planId, day });

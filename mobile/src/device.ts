@@ -79,18 +79,23 @@ export async function recover() {
     return saved.session as string;
 }
 
-export async function countSteps(request: boolean): Promise<number | null> {
+export async function countSteps(request: boolean, daysAgo = 0): Promise<number | null> {
+    if (!Number.isInteger(daysAgo) || daysAgo < 0 || daysAgo > 6) throw new RangeError();
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo);
+    const until = daysAgo ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo + 1) : now;
     if (expoGo) {
         if (Platform.OS !== "ios") return null;
         const { Pedometer } = require("expo-sensors") as typeof import("expo-sensors");
         if (!await Pedometer.isAvailableAsync()) throw new Error("Krokomierz jest niedostępny.");
         const access = request ? await Pedometer.requestPermissionsAsync() : await Pedometer.getPermissionsAsync();
         if (!access.granted) throw new Error("Zezwól Expo Go na dostęp do ruchu i sprawności.");
-        const now = new Date();
-        const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        return (await Pedometer.getStepCountAsync(midnight, now)).steps;
+        return (await Pedometer.getStepCountAsync(midnight, until)).steps;
     }
-    if (Platform.OS === "ios") return requireNativeModule("FitnessDevice").steps(request);
+    if (Platform.OS === "ios") {
+        const device = requireNativeModule("FitnessDevice");
+        return daysAgo ? device.pastSteps(daysAgo) : device.steps(request);
+    }
     const hc = require("react-native-health-connect") as typeof import("react-native-health-connect");
     if (!await hc.initialize()) throw new Error("Sprawdź dostępność Health Connect.");
     if (request) await hc.requestPermission([{ accessType: "read", recordType: "Steps" }]);
@@ -98,12 +103,11 @@ export async function countSteps(request: boolean): Promise<number | null> {
     if (!permissions.some(p => p.accessType === "read" && p.recordType === "Steps")) {
         throw new Error("Zezwól na odczyt kroków w Health Connect.");
     }
-    const now = new Date();
     const result = await hc.aggregateRecord({
         recordType: "Steps", timeRangeFilter: {
             operator: "between",
-            startTime: new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString(),
-            endTime: now.toISOString()
+            startTime: midnight.toISOString(),
+            endTime: until.toISOString()
         }
     });
     return result.COUNT_TOTAL ?? null;

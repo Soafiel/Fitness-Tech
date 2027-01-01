@@ -1,7 +1,10 @@
+import type { Level } from "../../web/src/workouts/types";
+import type { RestMode, WorkoutCategory } from "../../web/src/workouts/types.ts";
+
 export type Account = { nickname: string; email: string; consent: string; terms: string; workoutKey: string };
 export type Exercise = { exercise: string; kg: number; reps: number; sets: number };
-export type Plan = { id: number; name: string; exercises: Exercise[] };
-export type Entry = Omit<Exercise, "sets"> & { id?: number; rir?: number | null; testedMax?: boolean; day: string; workoutId: string; durationSeconds?: number };
+export type Plan = { workoutType?: WorkoutCategory; intensity?: Level; vigorous?: boolean; id: number; name: string; exercises: Exercise[] };
+export type Entry = Omit<Exercise, "sets"> & { id?: number; rir?: number | null; testedMax?: boolean; day: string; workoutId: string; restMode?: RestMode; workoutType?: WorkoutCategory; intensity?: Level; vigorous?: boolean; durationSeconds?: number };
 export type Portion = {
     name: string;
     grams: number;
@@ -108,7 +111,7 @@ export function searchCatalogue(tsv: string, query: string) {
 export function empty(demo = false): Diary {
     return {
         plans: demo ? [{
-            name: "Góra ciała A", id: 1, exercises: [
+            name: "Góra ciała A", id: 1, workoutType: "UPPER", exercises: [
                 { exercise: "Wyciskanie na ławce", kg: 60, sets: 3, reps: 8 },
                 { exercise: "Wiosłowanie hantlem", kg: 22.5, sets: 3, reps: 10 }
             ]

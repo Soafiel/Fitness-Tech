@@ -1,3 +1,5 @@
+import type { WorkoutCategory, WorkoutSettings } from "../../web/src/workouts/types.ts";
+import type { Week, Movement, RecordLoad } from "../../web/src/energy/week.ts";
 import type { Rates } from "../../web/src/energy/sets.ts";
 import { fromCatalogue, localDay, searchCatalogue, sessionCookie } from "./model.ts";
 import type { Account, Diary, Entry, GuestBatch, Meal, Plan, Portion } from "./model.ts";
@@ -56,11 +58,11 @@ export function createClient(base: string, transport: Transport, prompt: Prompt,
         return catalogue;
     }
 
-    async function rows<T>(kind: string, day: string): Promise<T[]> {
+    async function rows<T>(kind: string, day: string, filter = ""): Promise<T[]> {
         const result: T[] = [];
         let cursor = "";
         for (; ;) {
-            const items = await call<(T & { id: number })[]>("/api/" + kind + "?from=" + day + "&to=" + day + "&limit=500" + cursor);
+            const items = await call<(T & { id: number })[]>("/api/" + kind + "?from=" + day + "&to=" + day + "&limit=500" + filter + cursor);
             result.push(...items);
             if (items.length < 500) return result;
             cursor = "&beforeDay=" + day + "&beforeId=" + items[items.length - 1].id;
@@ -102,11 +104,21 @@ export function createClient(base: string, transport: Transport, prompt: Prompt,
                 booked: overview.schedule.map(item => item.planId)
             };
         },
+        workoutHistory: async (end: string, type: WorkoutCategory) => {
+            const filter = type ? "&workoutType=" + type : "";
+            const [day, next] = await call<string[]>("/api/workout-days?end=" + end + filter);
+            const sets = day ? await rows<Entry>("sets", day, filter) : [];
+            return { sets, next };
+        },
+        movement: (day: string) => call<Week<Entry>>("/api/movement?day=" + day),
+        saveMovement: (day: string, value: Movement | null) => value
+            ? call<void>("/api/movement", value, "PUT") : call<void>("/api/movement?day=" + day, undefined, "DELETE"),
         energy: (day: string) => call<Rates>("/api/energy?days=" + day),
         book: (planId: number, day: string) => call("/api/schedule", { day, planId }),
         addPlan: (plan: Omit<Plan, "id">) => call<Plan>("/api/plans", plan),
         addSet: (entry: Entry) => call<Entry>("/api/sets", entry),
-        finish: (workoutId: string, day: string, seconds: number) => call<void>("/api/sets/finish", { workoutId, day, seconds }),
+        saveWorkout: (settings: WorkoutSettings) => call<void>("/api/sets/workout", settings, "PUT"),
+        finish: (workoutId: string, day: string, seconds: number) => call<RecordLoad[]>("/api/sets/finish", { workoutId, day, seconds }),
         meal: (meal: Meal) => call<Meal>("/api/meals", meal),
         water: (ml: number, day: string) => call("/api/water", { ml, day }),
         photoEnabled: async () => (await call<{ enabled: boolean }>("/api/photo")).enabled,
