@@ -108,6 +108,42 @@ class DiaryTest {
     }
 
     @Test
+    @Transactional
+    void energyOnlyReadsRequestedDaysForTheSignedInAccount() throws Exception {
+        var user = auth("register", credentials());
+        String path = "/api/energy?days=2026-03-16,2026-03-17";
+        http.perform(get(path)).andExpect(status().isUnauthorized());
+        http.perform(get(path).session(user)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        assertEquals(10, db.sql("SELECT count(*) FROM exercise_energy").query(Integer.class).single());
+        http.perform(get("/api/energy?days=" + "2026-03-16,".repeat(8) + "2026-03-17").session(user))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @Transactional
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "RUN_ENERGY_TEST", matches = "true")
+    void energyUsesPriorPersonalMaximumViaFastApi() throws Exception {
+        var user = auth("register", credentials());
+        var other = auth("register", credentials());
+        Object id = user.getAttribute("owner");
+        db.sql("""
+                INSERT INTO training_sets(owner,day,exercise,kg,reps,tested_max) VALUES
+                (?, '2026-03-15','Bench press',100,1,true),
+                (?, '2026-03-18','Bench press',200,1,true),
+                (?, '2026-03-16','Bench press',180,1,true)
+                """).params(id, id, other.getAttribute("owner")).update();
+        var row = db.sql("""
+                INSERT INTO training_sets(owner,day,exercise,kg,reps)
+                VALUES (?, '2026-03-16','Bench press',80,8) RETURNING id
+                """).param(id).query(Long.class).single();
+        var result = http.perform(get("/api/energy?days=2026-03-16,2026-03-17").session(user))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andReturn();
+        var energy = json.readTree(result.getResponse().getContentAsString()).get(row.toString());
+        assertEquals("profile", energy.get("method").asString());
+        assertEquals((11.41 / 78.67 - 1.0 / 60) * 8 * 0.44 / 8.64, energy.get("perKg").asDouble(), 1e-8);
+    }
+
+    @Test
     void transfersGuestEntriesOnceToTheVerifiedAccountOnly() throws Exception {
         var input = credentials();
         var owner = auth("verify", confirmation(register(input), sentCode(input)));

@@ -17,6 +17,7 @@ services:
   api:
     build: ./api
     environment:
+      ENERGY_URL: http://analytics:8000/internal/energy
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       MOBILE_PUSH_ENABLED: ${MOBILE_PUSH_ENABLED:-false}
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
