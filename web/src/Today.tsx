@@ -1,5 +1,10 @@
+import { Weekly } from "./Weekly";
+import { asInput, manualMovement, weekDates, weekStats, type Week } from "./energy/week";
+import { useLiveWorkout } from "./stopwatch";
 import { useEffect, useMemo, useState } from "react";
 import { Load } from "./Load";
+import { updateWorkout } from "./workouts/types";
+import { WorkoutTag } from "./WorkoutSelect";
 import { ActiveCalories } from "./ActiveCalories";
 import type { Rates } from "./energy/sets";
 import { energyRates, intake, pages, read } from "./pages";
@@ -46,20 +51,42 @@ export function Today(props: Props) {
         };
     }, []);
     return <Load key={day} journal={props.journal} request={async signal => {
-        const [diary, value, sets, rates] = await Promise.all([
+        const [diary, value, sets, rates, movement] = await Promise.all([
             intake(day, signal), read<Overview>("overview?day=" + day, signal),
-            pages("sets", { from: day, to: day }, signal), energyRates([day], signal)
+            pages("sets", { from: day, to: day }, signal), energyRates(weekDates(day).filter(d => d <= day), signal),
+            read<Week<Entry>>("movement?day=" + day, signal)
         ]);
-        return { ...diary, value: { ...value, sets, rates } };
+        return { ...diary, value: { ...value, sets, rates, movement } };
     }}>{overview => <Dashboard {...props} day={day} overview={overview} />}</Load>;
 }
 
 function Dashboard({ journal, timer, start, food, plans, goals, history, weight, resume, day, overview }:
-    Props & { day: string; overview?: Overview & { sets: Entry[]; rates?: Rates } }) {
+    Props & { day: string; overview?: Overview & { sets: Entry[]; rates?: Rates; movement: Week<Entry> } }) {
     const { sets, meals } = journal.data;
+    const [logged, setLogged] = useState(overview?.sets);
     const { schedule, weights } = overview ?? journal.data;
     const { body } = journal.goals;
     const current = weights.filter(item => item.day <= day).at(-1)?.kg ?? body?.weightKg;
+    const [saved, setSaved] = useState(overview?.movement.days ?? []);
+    const [notice, setNotice] = useState("");
+    const live = useLiveWorkout(timer.watch);
+    const input = journal.activityInput?.day === day ? journal.activityInput : asInput(day, saved);
+    useEffect(() => {
+        if (journal.activityInput?.day !== day && saved.some(row => row.day === day)) journal.setActivityInput(input);
+    }, [day]);
+    const draft = manualMovement(input, current, !!(logged ?? sets.filter(row => row.day === day)).length || !!live);
+    const rows = overview ? [...overview.movement.prior, ...(logged ?? [])] : sets;
+    const points = weekStats(rows, saved, input, current, overview?.rates, live);
+    async function store(clear: boolean) {
+        const value = clear ? null : draft;
+        if (await journal.saveMovement(day, value)) {
+            const next = saved.filter(item => item.day !== day);
+            if (value) next.push(value);
+            setSaved(next);
+            if (clear) journal.setActivityInput(undefined);
+            setNotice(clear ? "Usunięto wpis" : "Zapisano aktywność");
+        }
+    }
     const target = body ? energy(body).target : null;
     const { totals, partial } = summary(meals.filter(item => item.day === day));
     const selected = schedule.filter(item => item.day === day).map(item => journal.data.plans.find(plan => plan.id === item.planId))
@@ -75,7 +102,6 @@ function Dashboard({ journal, timer, start, food, plans, goals, history, weight,
     const days = [t("Pn"), t("Wt"), t("Śr"), t("Cz"), t("Pt"), t("So"), t("Nd")];
     const date = new Date(day + "T12:00:00").toLocaleDateString(t("pl-PL"), { weekday: "long", day: "numeric", month: "long" });
 
-    const workoutsThisWeek = week.reduce((count, item) => count + item.workouts, 0);
     const setsThisWeek = week.reduce((count, item) => count + item.sets, 0);
 
     return <div className="dashboard">
@@ -93,6 +119,7 @@ function Dashboard({ journal, timer, start, food, plans, goals, history, weight,
                     </div>}
                     {selected.map(plan => <div key={plan.id} className="scheduled-plan">
                         <h3>{plan.name}</h3>
+                        <WorkoutTag value={plan.workoutType} />
                         <table>
                             <thead><tr><th>{t("Ćwiczenie")}</th><th>{t("Serie × powt.")}</th><th>{t("Ciężar")}</th></tr></thead>
                             <tbody>{plan.exercises.map((item, i) => <tr key={i}>
@@ -106,8 +133,19 @@ function Dashboard({ journal, timer, start, food, plans, goals, history, weight,
                         <button className="primary wide" onClick={() => start()}>{t("Trening bez planu")}</button>
                     </>}
                 </section>
-                <ActiveCalories day={day} savedKg={current} sets={overview?.sets ?? sets.filter(row => row.day === day)} rates={overview?.rates}
-                    input={journal.activityInput} change={journal.setActivityInput} />
+                <ActiveCalories watch={timer.watch} day={day} savedKg={current} sets={logged ?? sets.filter(row => row.day === day)} rates={overview?.rates}
+                    busy={journal.busy} save={async settings => {
+                        if (await journal.saveWorkout(settings)) setLogged(rows => rows && updateWorkout(rows, settings));
+                    }}
+                    input={input} change={next => { setNotice(""); journal.setActivityInput(next); }} />
+                {!journal.guest && <div>
+                    <div className="actions">
+                        <button className="outline" type="button" disabled={!draft || journal.busy} onClick={() => void store(false)}>{t("Zapisz aktywność dnia")}</button>
+                        {saved.some(row => row.day === day) && <button className="link" disabled={journal.busy}
+                            onClick={() => void store(true)}>{t("Usuń wpis aktywności")}</button>}
+                    </div>
+                    <small role="status">{notice ? t(notice) : t("Na koncie zapiszesz ręczne wpisy kroków, wagi i minut.")}</small>
+                </div>}
                 <section className="week">
                     <div className="row"><h2>{t("Ten tydzień")}</h2><button className="link" onClick={history}>{t("Historia")}</button></div>
                     <div className="week-days">{days.map((label, index) => {
@@ -118,8 +156,8 @@ function Dashboard({ journal, timer, start, food, plans, goals, history, weight,
                             <span className="sr-only">{t("Serie")} {count}</span>
                         </div>;
                     })}</div>
+                    <Weekly rows={points} />
                     <div className="week-total">
-                        <span>{t("Treningi")} <b>{workoutsThisWeek}</b></span>
                         <span>{t("Serie")} <b>{setsThisWeek}</b></span>
                     </div>
                 </section>

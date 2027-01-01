@@ -1,17 +1,20 @@
+import { level, effortFields, type Level } from "./workouts/types";
+import { Intensity, WorkoutSelect, WorkoutTag } from "./WorkoutSelect";
+import type { WorkoutCategory } from "./workouts/types";
 import { SetCalories } from "./SetCalories";
 import { estimate as activity, inputsFor } from "./energy/estimate";
-import type { Rates } from "./energy/sets";
+import { approx, breakKcal, setEnergy, usesBodyWeight, type Rates } from "./energy/sets";
 import { energyRates } from "./pages";
 import { ImportPlan } from "./Transfer";
 import { downloadPlan } from "./planTransfer";
 import { WatchPanel } from "./WatchPanel";
-import { Stopwatch } from "./stopwatch";
+import { Stopwatch, useLiveWorkout } from "./stopwatch";
 import { t } from "./i18n";
 import { discardDraft, Draft, lastLoad, readRest, storeWorkout } from "./workout";
 import { Schedule } from "./Schedule";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Entry, estimate, Exercise, first, format, matches, Method, ordered, Plan } from "./domain";
+import { Entry, estimate, Exercise, first, format, localDay, matches, Method, ordered, Plan } from "./domain";
 import { Reserve } from "./OneRep";
 import { calibrate, historyFor } from "./strength";
 import { Remove } from "./Remove";
@@ -78,14 +81,26 @@ type InputsProps = {
     value: Exercise;
     plan?: boolean;
     selected?: boolean;
+    bodyKg?: number | null;
 };
 
-function Inputs({ value, plan = false, selected = false }: InputsProps) {
+function Inputs({ value, bodyKg, plan = false, selected = false }: InputsProps) {
+    const [name, setName] = useState(value.exercise);
     return <>
         {selected ? <input type="hidden" name="exercise" value={value.exercise} /> : <label>{t("Ćwiczenie")}
             <input name="exercise" list="exercises" required pattern=".*\S.*" maxLength={80}
-                defaultValue={value.exercise} onFocus={event => event.target.select()} />
+                defaultValue={value.exercise} onChange={event => setName(event.target.value)} onFocus={event => event.target.select()} />
         </label>}
+        {usesBodyWeight(selected ? value.exercise : name) && <div>
+            <small>{t("Przy ćwiczeniu bez obciążenia wpisz masę ciała jako ciężar. Objętość jest orientacyjna.")}</small>
+            {!!bodyKg && <button className="link" type="button" onClick={event => {
+                const input = event.currentTarget.form?.elements.namedItem("kg");
+                if (input instanceof HTMLInputElement) {
+                    input.value = String(bodyKg);
+                    input.dispatchEvent(new Event("input", { bubbles: true }));
+                }
+            }}>{t("Użyj masy ciała")} · {format(bodyKg)} kg</button>}
+        </div>}
         <div className="columns measurements">
             <Counter name="kg" title={t("Ciężar (kg)")} min={0.1} max={1000} initial={value.kg} jump={2.5} />
             <Counter name="reps" title={t("Powtórzenia")} max={100} initial={value.reps} />
@@ -101,6 +116,10 @@ export function Plans({ journal, start }: { journal: Journal; start: (plan: Plan
     const showForm = creating || !journal.data.plans.length;
     const [items, setItems] = useState<Exercise[]>([]);
     const [name, setName] = useState("");
+    const [intensity, setIntensity] = useState<Level>("regular");
+    const [workoutType, setWorkoutType] = useState<WorkoutCategory>(null);
+    const [filter, setFilter] = useState<WorkoutCategory>(null);
+    const visible = journal.data.plans.filter(plan => !filter || plan.workoutType === filter);
 
     function append(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -112,6 +131,8 @@ export function Plans({ journal, start }: { journal: Journal; start: (plan: Plan
     function open(plan?: Plan) {
         setEditing(plan?.id);
         setName(plan?.name ?? "");
+        setWorkoutType(plan?.workoutType ?? null);
+        setIntensity(level(plan));
         setItems(plan?.exercises ?? []);
         setPosition(undefined);
         setCreating(!!plan);
@@ -125,9 +146,9 @@ export function Plans({ journal, start }: { journal: Journal; start: (plan: Plan
     }
 
     async function create() {
-        const plan = { name: name.trim(), exercises: items };
+        const plan = { name: name.trim(), workoutType, ...effortFields(intensity), exercises: items };
         const saved = editing === undefined ? await journal.add("plans", plan) : await journal.edit("plans", { ...plan, id: editing });
-        if (saved) open();
+        if (saved) { setFilter(null); open(); }
     }
 
     return <>
@@ -140,6 +161,10 @@ export function Plans({ journal, start }: { journal: Journal; start: (plan: Plan
             <section>
                 <h2>{editing ? t("Edytuj plan") : t("Nowy plan")}</h2>
                 <label>{t("Nazwa planu")}<input placeholder={t("np. Góra ciała A")} value={name} onChange={event => setName(event.target.value)} maxLength={80} /></label>
+                <div className="workout-options">
+                    <WorkoutSelect value={workoutType} change={setWorkoutType} />
+                    <Intensity value={intensity} change={setIntensity} />
+                </div>
                 {items.map((item, index) => <div key={index} className="plan-item">
                     <div className="row"><b>{item.exercise}</b><small>{item.sets} × {item.reps} · {format(item.kg)} kg</small></div>
                     <div className="row">
@@ -164,8 +189,11 @@ export function Plans({ journal, start }: { journal: Journal; start: (plan: Plan
                     <p>{t("Dodaj ćwiczenia do planu. Podczas treningu podpowiemy Ci kolejność i liczbę serii.")}</p>
                 </section>}
                 {!!journal.data.plans.length && <Schedule journal={journal} start={start} />}
-                {journal.data.plans.map(plan => <section key={plan.id}>
+                {!!journal.data.plans.length && <WorkoutSelect filter value={filter} change={setFilter} />}
+                {filter && !visible.length && <p>{t("Brak planów tego rodzaju.")}</p>}
+                {visible.map(plan => <section key={plan.id}>
                     <div className="row"><h2>{plan.name}</h2><Remove label={plan.name} busy={journal.busy || editing === plan.id} action={() => journal.remove("plans", plan.id)} /></div>
+                    <WorkoutTag value={plan.workoutType} />
                     {plan.exercises.map((item, i) => <div key={i} className="row"><span>{item.exercise}</span><b>{item.sets} × {item.reps} · {format(item.kg)} kg</b></div>)}
                     <button className="link wide" onClick={() => downloadPlan(plan)}>{t("Eksportuj plan JSON")}</button>
                     <button className="outline wide" onClick={() => open(plan)}>{t("Edytuj plan")}</button>
@@ -310,7 +338,7 @@ function Rest({ workoutKey, day, signal, clock, alerts }: RestProps) {
 
 type TrainingProps = {
     timer: Stopwatch;
-    end: () => void;
+    end: (kg: number | null, rates?: Rates) => void;
     workoutKey?: string;
     restore?: Draft;
     clock: HTMLSpanElement | null;
@@ -324,6 +352,13 @@ type TrainingProps = {
 export function Training({ timer, end, workoutKey, restore, clock, day, journal, plan, changePlan, openPlans }: TrainingProps) {
     const [saved] = useState(() => restore && JSON.stringify(restore.plan) === JSON.stringify(plan)
         && (!plan || plan.exercises[restore.index]) ? restore : undefined);
+    const defaults = inputsFor(day, journal.activityInput);
+    const [chosenType, setChosenType] = useState<WorkoutCategory | undefined>(saved?.workoutType);
+    const [effort, setEffort] = useState<Level | undefined>(saved && level(saved));
+    const firstSet = timer.watch && journal.data.sets.find(row => row.workoutId === timer.watch?.id);
+    const workoutType = firstSet ? firstSet.workoutType ?? null : chosenType !== undefined
+        ? chosenType : plan?.workoutType ?? defaults.workoutType ?? null;
+    const intensity = firstSet ? level(firstSet) : effort ?? level(plan ?? defaults);
     const [index, setIndex] = useState(saved?.index ?? 0);
     const [counts, setCounts] = useState<number[]>(saved?.counts ?? []);
     const done = counts[index] || 0;
@@ -377,11 +412,11 @@ export function Training({ timer, end, workoutKey, restore, clock, day, journal,
         if (form.current && workoutKey && active.current) {
             const kg = form.current.elements.namedItem("kg");
             if (kg instanceof HTMLInputElement && !kg.validity.valid) return;
-            storeWorkout({ key: workoutKey, day, plan, index, counts, reserve, input: fields(new FormData(form.current)) });
+            storeWorkout({ key: workoutKey, day, plan, workoutType, ...effortFields(intensity), index, counts, reserve, input: fields(new FormData(form.current)) });
         }
     }
 
-    useEffect(persist, [workoutKey, day, plan, index, counts, reserve]);
+    useEffect(persist, [workoutKey, day, plan, workoutType, intensity, index, counts, reserve]);
 
     function applyLoad(kg: number) {
         active.current = true;
@@ -424,12 +459,17 @@ export function Training({ timer, end, workoutKey, restore, clock, day, journal,
         });
         return () => controller.abort();
     }, [entries, journal.guest, day]);
+    const live = useLiveWorkout(timer.watch);
+    const currentEnergy = live && bodyKg != null ? setEnergy(entries, bodyKg, rates,
+        entries.filter(row => row.workoutId === live.id), live)?.total ?? breakKcal(bodyKg, live.seconds) : null;
     const volume = entries.reduce((sum, item) => sum + item.kg * item.reps, 0);
 
     function choosePlan(selected?: Plan) {
         if (selected) timer.start(day);
         active.current = Boolean(selected);
         if (!selected && workoutKey) discardDraft();
+        setChosenType(undefined);
+        setEffort(undefined);
         changePlan(selected);
         switchExercise(0);
         setExercise(initial.exercise);
@@ -446,7 +486,7 @@ export function Training({ timer, end, workoutKey, restore, clock, day, journal,
             return;
         }
         const rir = testedMax ? 0 : reserve === "" ? null : +reserve;
-        const entry = { exercise, kg, reps, day, rir, testedMax, workoutId: timer.start(day).id };
+        const entry = { exercise, kg, reps, day, rir, testedMax, workoutType, ...effortFields(intensity), restMode: firstSet?.restMode ?? "LIGHT" as const, workoutId: timer.start(day).id };
         const focused = document.activeElement;
         if (focused instanceof HTMLInputElement && focused.form === form.current && window.matchMedia("(max-width: 760px)").matches) {
             focused.blur();
@@ -481,7 +521,7 @@ export function Training({ timer, end, workoutKey, restore, clock, day, journal,
     }
 
     return <>
-        <WatchPanel timer={timer} day={day} busy={journal.busy} end={end} />
+        <WatchPanel energy={currentEnergy == null ? undefined : approx(currentEnergy)} timer={timer} day={day} busy={journal.busy} end={() => end(bodyKg, rates)} />
         <div className="grid workout">
             <section>
                 <div className="row"><h2>{t("Nowa seria")}</h2>
@@ -497,6 +537,17 @@ export function Training({ timer, end, workoutKey, restore, clock, day, journal,
                             {journal.data.plans.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                         </select>
                     </label>}
+                    <div className="workout-options">
+                        <WorkoutSelect value={workoutType} change={value => {
+                            active.current = true;
+                            setChosenType(value);
+                        }} disabled={journal.busy || !!firstSet} />
+                        <Intensity value={intensity} change={value => {
+                            active.current = true;
+                            setEffort(value);
+                        }} disabled={journal.busy || !!firstSet} />
+                    </div>
+                    {firstSet && day === localDay() && <small>{t("Rodzaj i intensywność zmienisz na ekranie Dziś.")}</small>}
                     {plan && <>
                         <label>{t("Ćwiczenie z planu")}
                             <select value={index} disabled={journal.busy} onChange={event => {
@@ -509,7 +560,7 @@ export function Training({ timer, end, workoutKey, restore, clock, day, journal,
                         </label>
                         <p className="hint">{done < current.sets ? t("Seria ") + (done + 1) + "/" + current.sets : t("Dodatkowa seria")} · {format(current.kg)} kg × {current.reps}</p>
                     </>}
-                    <Inputs key={plan ? plan.id + "-" + index : "free"} value={draft ?? current} selected={!!plan} />
+                    <Inputs bodyKg={bodyKg} key={plan ? plan.id + "-" + index : "free"} value={draft ?? current} selected={!!plan} />
                     {last !== undefined && <div className="row">
                         <small>{t("Ostatni ciężar ·")} {format(last)} kg</small>
                         <button type="button" className="link" onClick={() => applyLoad(last)}>{t("Użyj ciężaru")}</button>
@@ -530,7 +581,7 @@ export function Training({ timer, end, workoutKey, restore, clock, day, journal,
                     <div className="row"><h2>{t("Wykonane serie")}</h2><span className="tag">{entries.length}</span></div>
                     {entries.length ? <>
                         <div className="totals"><span>{t("Łączna objętość")}</span><b>{format(volume)} kg</b></div>
-                        {bodyKg ? <SetCalories sets={entries} kg={bodyKg} rates={rates} />
+                        {bodyKg ? <SetCalories live={live} sets={entries} kg={bodyKg} rates={rates} />
                             : <small>{t("Wpisz wagę na ekranie Dziś, aby oszacować kalorie.")}</small>}
                         {entries.map((item, i) => <div key={item.id} className="set-row"><div className="row entry">
                             <span className="number">{entries.length - i}</span>

@@ -14,7 +14,8 @@ export function Elapsed({ watch }: { watch: Watch }) {
     return <b className="elapsed">{durationLabel(Math.floor(elapsedMs(watch, now) / 1000))}</b>;
 }
 
-export function WatchPanel({ timer, day, busy, end }: {
+export function WatchPanel({ timer, day, busy, end, energy }: {
+    energy?: string;
     timer: Stopwatch;
     day: string;
     busy: boolean;
@@ -26,6 +27,7 @@ export function WatchPanel({ timer, day, busy, end }: {
             <small>{t("Czas treningu")}</small>
             {watch ? <Elapsed watch={watch} /> : <b className="elapsed">00:00:00</b>}
         </div>
+        {energy && <b className="live-kcal">{energy}</b>}
         {watch ? <div className="actions">
             <button type="button" disabled={busy} onClick={timer.toggle}>{watch.started === null ? t("Wznów") : t("Pauza")}</button>
             <button type="button" className="outline" disabled={busy} onClick={end}>{t("Zakończ trening")}</button>

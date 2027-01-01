@@ -1,3 +1,4 @@
+import { dailyCalories } from "./sets";
 import { describe, expect, it } from "vitest";
 import { estimate, inputsFor, loggedSeconds } from "./estimate";
 
@@ -37,4 +38,73 @@ describe("Aktywne kalorie", () => {
         expect(inputsFor(day, input)).toBe(input);
         expect(inputsFor("2026-12-29", input)).toMatchObject({ steps: "", vigorous: false });
     });
+});
+
+describe("Łącznie spalone kalorie", () => {
+    const row = { day, id: 1, exercise: "Row", kg: 55, reps: 6, workoutId: "a" };
+    const rates = { 1: { perKg: 0.1, method: "met" as const } };
+    const timed = { ...row, workoutId: "b", durationSeconds: 3600 };
+    function total(rows: (typeof row & { durationSeconds?: number })[], steps = "", minutes = "") {
+        const input = { ...defaults, steps, minutes };
+        return dailyCalories(rows, input, estimate(input, 80, loggedSeconds(rows, day)), rates).total;
+    }
+    it("uwzględnia przerwy tylko raz i tylko w sesji z czasem", () => {
+        expect(total([timed, timed], "6000")).toBe(160 + 16 + Math.round(80 * 0.8 * (3600 - 48) / 3600));
+        expect(total([timed, timed, row], "6000")).toBe(160 + 24 + Math.round(80 * 0.8 * (3600 - 48) / 3600));
+        expect(total([row, { ...row, day: "2026-12-27" }])).toBe(8);
+    });
+    it("respektuje ręczny czas, zero i brak danych", () => {
+        expect(total([], "6000", "30")).toBe(160 + 100);
+        expect(total([timed, row], "6000", "30")).toBe(160 + 16 + Math.round(80 * 0.8 * (3600 - 24) / 3600));
+        expect(total([timed, row], "0", "0")).toBe(16 + Math.round(80 * 0.8 * (3600 - 24) / 3600));
+        expect(total([], "0", "0")).toBe(0);
+        expect(total([], "6000")).toBe(160);
+        expect(total([timed], "-2")).toBeNull();
+        expect(total([], "", "abc")).toBeNull();
+        expect(total([row], "", "abc")).toBe(8);
+        expect(total([])).toBeNull();
+    });
+});
+
+it("oddziela treningi i pokazuje dokładnie wykonane serie RDL i siadów", () => {
+    const row = { day, workoutType: "LEGS" as const, workoutId: "a", exercise: "RDL", kg: 60, reps: 8 };
+    const rows = [row, row, { ...row, exercise: "Siady", kg: 80, reps: 10 },
+        { ...row, workoutId: "b", vigorous: true, durationSeconds: 2400 }];
+    const summary = dailyCalories(rows, defaults, estimate(defaults, 80, 2400));
+    const [regular, high] = summary.sessions;
+    expect(regular).toMatchObject({ sets: 3, reps: 26, volume: 1760, workoutType: "LEGS" });
+    expect(regular.items[0].blocks).toEqual([{ count: 2, reps: 8, kg: 60 }]);
+    expect(regular.kcal).toBeCloseTo(80 * 4 * 26 * 4 / 3600);
+    expect(high.series).toBeCloseTo(80 * 5 * 8 * 4 / 3600);
+    expect(high.restSeconds).toBe(2400 - 32);
+    expect(high.kcal).toBeCloseTo(high.series + 80 * 0.8 * high.restSeconds / 3600);
+    expect(summary.total).toBe(Math.round(regular.total + high.total));
+    const missing = dailyCalories(rows, defaults, estimate(defaults, undefined, 0));
+    expect(missing.sessions[0].volume).toBe(1760);
+    expect(missing.total).toBeNull();
+});
+
+it("oddziela czas różnych sesji, nie dubluje czasu i po zakończeniu pokazuje ten sam wynik", () => {
+    const row = { day, workoutId: "a", exercise: "RDL", kg: 55, reps: 10, restMode: "STILL" as const };
+    const other = { ...row, workoutId: "b", durationSeconds: 100, restMode: "WALK" as const };
+    const input = { ...defaults, steps: "6500", workoutSteps: "500" };
+    const result = estimate(input, 90, 0);
+    const live = dailyCalories([row, row, other], input, result, undefined, { id: "a", day, seconds: 200 });
+    expect(live.sessions[0].restSeconds).toBe(120);
+    expect(live.sessions[0].rest).toBeCloseTo(90 * 0.3 * 120 / 3600);
+    expect(live.sessions[1].rest).toBeCloseTo(90 * 1.3 * 60 / 3600);
+    const finished = { ...row, durationSeconds: 200 };
+    expect(dailyCalories([finished, finished, other], input, result).total).toBe(live.total);
+    expect(result.walking).toBe(180);
+    expect(estimate({ ...input, workoutSteps: "7000" }, 90, 0).walking).toBeNull();
+    expect(dailyCalories([{ ...row, durationSeconds: 10 }], input, result).sessions[0].rest).toBe(0);
+});
+
+it("zachowuje czas serii i procent 1RM zwrócony przez analitykę", () => {
+    const row = { day, id: 8, workoutId: "a", exercise: "Wyciskanie na ławce", kg: 80, reps: 8, durationSeconds: 300 };
+    const rates = { 8: { method: "profile" as const, perKg: 0.05, seconds: 25, relative: 80 } };
+    const [session] = dailyCalories([row], defaults, estimate(defaults, 80, 0), rates).sessions;
+    expect(session.restSeconds).toBe(275);
+    expect(session.items[0].maxPercent).toBe(80);
+    expect(session.items[0].muscles).toBe("Klatka piersiowa i triceps");
 });

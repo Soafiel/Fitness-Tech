@@ -54,9 +54,17 @@ describe("nutrition", () => {
 describe("plan transfer", () => {
     const plan = sampleDiary().plans[0];
     it("round trips all exercises without the account or plan identifier", () => {
-        expect(parsePlan(serializePlan(plan))).toEqual({ name: plan.name, exercises: plan.exercises });
+        expect(parsePlan(serializePlan(plan))).toEqual({ name: plan.name, workoutType: "UPPER", exercises: plan.exercises });
     });
     it.each(["{}", "{", '{"version":1,"name":"X","exercises":[]}', serializePlan(plan).replace('"sets": 3', '"sets": 500')])("rejects malformed or oversized plans", input => {
         expect(() => parsePlan(input)).toThrow();
     });
+});
+
+it("retains the type when repeating and sharing, and accepts older plans", () => {
+    const plan = repeatPlan([{ ...row, workoutType: "PULL" }], "A");
+    expect(plan.workoutType).toBe("PULL");
+    expect(parsePlan(serializePlan(plan)).workoutType).toBe("PULL");
+    expect(parsePlan(serializePlan({ ...plan, workoutType: null })).workoutType).toBeUndefined();
+    expect(() => parsePlan(serializePlan(plan).replace("PULL", "bogus"))).toThrow();
 });

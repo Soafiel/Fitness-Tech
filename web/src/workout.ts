@@ -1,9 +1,12 @@
+import { type Level } from "./workouts/types";
 import { Entry, Exercise, matches, ordered, Plan } from "./domain";
 
 export type Draft = {
     key: string;
     day: string;
     plan?: Plan;
+    workoutType?: Plan["workoutType"];
+    intensity?: Level; vigorous?: boolean;
     index: number;
     counts: number[];
     reserve: string;

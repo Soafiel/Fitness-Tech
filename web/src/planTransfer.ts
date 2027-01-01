@@ -1,9 +1,13 @@
+import { isWorkoutType, levels } from "./workouts/types";
 import { Exercise, Plan } from "./domain";
 
 export function serializePlan(plan: Plan) {
     return JSON.stringify({
         version: 1,
         name: plan.name,
+        vigorous: plan.vigorous,
+        intensity: plan.intensity,
+        workoutType: plan.workoutType ?? undefined,
         exercises: plan.exercises.map(({ exercise, kg, reps, sets }) => ({ exercise, kg, reps, sets }))
     }, null, 4);
 }
@@ -22,12 +26,18 @@ function validExercise(row: unknown): row is Exercise {
 
 export function parsePlan(raw: string): Omit<Plan, "id"> {
     const data = JSON.parse(raw);
-    if (data?.version !== 1 || !validName(data.name) || !Array.isArray(data.exercises)
+    if (data?.version !== 1 || (data.vigorous !== undefined && typeof data.vigorous !== "boolean")
+        || (data.intensity !== undefined && (typeof data.intensity !== "string" || !Object.hasOwn(levels, data.intensity)))
+        || (data.workoutType != null && !isWorkoutType(data.workoutType))
+        || !validName(data.name) || !Array.isArray(data.exercises)
         || data.exercises.length < 1 || data.exercises.length > 30 || !data.exercises.every(validExercise)) {
         throw new Error("Invalid plan");
     }
     return {
         name: data.name.trim(),
+        vigorous: data.vigorous,
+        intensity: data.intensity,
+        workoutType: data.workoutType,
         exercises: data.exercises.map(({ exercise, sets, reps, kg }: Exercise) => ({ exercise: exercise.trim(), sets, reps, kg }))
     };
 }

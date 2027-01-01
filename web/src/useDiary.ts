@@ -1,3 +1,5 @@
+import { localRecords, type RecordLoad, type Movement } from "./energy/week";
+import { updateWorkout, type WorkoutSettings } from "./workouts/types";
 import type { ActivityInput } from "./energy/estimate";
 import { t } from "./i18n";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +11,7 @@ import { Goals } from "./goals";
 export function useDiary(guest: boolean, expire: () => void, demo = false) {
     const [data, setData] = useState<Diary>(() => demo ? sampleDiary() : empty);
     const [goals, setGoals] = useState<Goals>(demo ? sampleGoals : { waterMl: 2000, body: null });
+    const [completed, setCompleted] = useState<{ workoutId: string; day: string; records: RecordLoad[] }>();
     const [activityInput, setActivityInput] = useState<ActivityInput>();
     const [busy, setBusy] = useState(!guest);
     const [ready, setReady] = useState(guest);
@@ -98,9 +101,18 @@ export function useDiary(guest: boolean, expire: () => void, demo = false) {
         });
     }
 
+    function saveWorkout(settings: WorkoutSettings) {
+        return run(async () => {
+            if (!guest) await api("/api/sets/workout", settings, "PUT");
+            setData(state => ({ ...state, sets: updateWorkout(state.sets, settings) }));
+        });
+    }
+
     function finishWorkout(workoutId: string, day: string, seconds: number) {
         return run(async () => {
-            if (!guest) await api("/api/sets/finish", { workoutId, day, seconds });
+            const records = guest ? localRecords(data.sets, workoutId, day)
+                : await api<RecordLoad[]>("/api/sets/finish", { workoutId, day, seconds });
+            setCompleted({ workoutId, day, records: records ?? [] });
             setData(state => ({
                 ...state,
                 sets: state.sets.map(item => item.workoutId === workoutId && item.day === day
@@ -115,7 +127,14 @@ export function useDiary(guest: boolean, expire: () => void, demo = false) {
         });
     }
 
-    return { data, goals, activityInput, setActivityInput, guest, saveGoals, finishWorkout, busy, ready, error, load, add, edit, copy, remove, populate, expire };
+    function saveMovement(day: string, value: Movement | null) {
+        return run(async () => {
+            if (value) await api("/api/movement", value, "PUT");
+            else await api("/api/movement?day=" + day, undefined, "DELETE");
+        });
+    }
+
+    return { data, goals, saveMovement, completed, setCompleted, activityInput, setActivityInput, guest, saveGoals, saveWorkout, finishWorkout, busy, ready, error, load, add, edit, copy, remove, populate, expire };
 }
 
 export type Journal = ReturnType<typeof useDiary>;

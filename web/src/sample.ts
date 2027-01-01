@@ -15,7 +15,7 @@ export const sampleGoals: Goals = {
 
 export function sampleDiary(today = localDay()): Diary {
     const loads = [45, 47.5, 50, 47.5, 52.5, 52.5, 55, 57.5, 55, 60];
-    const plans = [{ id: -1, name: t("Góra ciała"), exercises: [{ ...first, kg: 60 }, { ...first, exercise: t("Wiosłowanie"), kg: 40 }] }];
+    const plans: Diary["plans"] = [{ id: -1, workoutType: "UPPER", name: t("Góra ciała"), exercises: [{ ...first, kg: 60 }, { ...first, exercise: t("Wiosłowanie"), kg: 40 }] }];
     const data: Diary = { ...empty, plans, water: [], meals: [], sets: [], weights: [], schedule: [] };
     const breakfast: Meal = {
         id: -1, day: today, name: t("Owsianka z bananem"), source: "manual", category: "breakfast", barcode: null,
@@ -28,7 +28,7 @@ export function sampleDiary(today = localDay()): Diary {
         data.water.push({ day, id, ml: 1000 + (i % 5) * 200 });
         if (i % 3 === 0) {
             data.weights.push({ day, id, kg: 80 - i / 10 });
-            data.sets.push({ id, day, exercise: first.exercise, kg: loads[data.sets.length], reps: 8, rir: 1 });
+            data.sets.push({ id, day, workoutId: "demo-" + day, workoutType: "UPPER", exercise: first.exercise, kg: loads[data.sets.length], reps: 8, rir: 1 });
         }
     }
     data.schedule.push({ id: -1, day: today, planId: -1 });

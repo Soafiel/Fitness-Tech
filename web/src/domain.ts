@@ -1,4 +1,6 @@
-import { profileNames } from "./energy/sets";
+import { type Level } from "./workouts/types";
+import type { RestMode, WorkoutCategory } from "./workouts/types";
+import { extraNames, profileNames } from "./energy/sets";
 import { t } from "./i18n";
 export type Exercise = {
     exercise: string;
@@ -8,6 +10,8 @@ export type Exercise = {
 };
 
 export type Plan = {
+    workoutType?: WorkoutCategory;
+    intensity?: Level; vigorous?: boolean;
     id: number;
     name: string;
     exercises: Exercise[];
@@ -16,6 +20,9 @@ export type Plan = {
 export type Entry = Omit<Exercise, "sets"> & {
     id: number;
     day: string;
+    workoutType?: WorkoutCategory;
+    intensity?: Level; vigorous?: boolean;
+    restMode?: RestMode;
     workoutId?: string | null;
     durationSeconds?: number | null;
     method?: Method;
@@ -117,7 +124,7 @@ export const empty: Diary = { measurements: [], recipes: [], weights: [], schedu
 export const exercises = [
     "Wyciskanie na ławce", "Przysiad ze sztangą", "Martwy ciąg", "Wiosłowanie sztangą",
     "Wyciskanie nad głowę", "Uginanie ramion", "Hip thrust", "Wykroki z hantlami",
-    ...profileNames.slice(2)
+    "RDL", "Rumuński martwy ciąg", "Siady", ...profileNames.slice(2), ...extraNames
 ];
 
 export const first: Exercise = { get exercise() { return t(exercises[0]); }, kg: 20, reps: 8, sets: 3 };

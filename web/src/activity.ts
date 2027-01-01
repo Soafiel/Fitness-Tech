@@ -27,7 +27,7 @@ export function workouts(sets: Entry[]) {
         else groups.set(key, [item]);
     }
     return Array.from(groups, ([id, entries]) => ({
-        id, day: entries[0].day, entries, duration: entries[0].durationSeconds,
+        id, day: entries[0].day, workoutType: entries[0].workoutType, entries, duration: entries[0].durationSeconds,
         volume: entries.reduce((sum, item) => sum + item.kg * item.reps, 0)
     })).reverse();
 }
@@ -39,7 +39,7 @@ export function repeatPlan(entries: Entry[], name: string): Plan {
         if (last && last.exercise === exercise && last.reps === reps && last.kg === kg) last.sets++;
         else exercises.push({ exercise, kg, reps, sets: 1 });
     }
-    return { id: 0, name, exercises };
+    return { id: 0, name, workoutType: entries[0]?.workoutType, intensity: entries[0]?.intensity, vigorous: entries[0]?.vigorous, exercises };
 }
 
 export function lastRecord(sets: Entry[]) {

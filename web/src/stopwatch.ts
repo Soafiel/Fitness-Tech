@@ -67,3 +67,13 @@ export function useStopwatch(journal: Journal, key?: string) {
 }
 
 export type Stopwatch = ReturnType<typeof useStopwatch>;
+
+export function useLiveWorkout(watch?: Watch) {
+    const [, refresh] = useState(0);
+    useEffect(() => {
+        if (!watch || watch.started == null) return;
+        const timer = setInterval(() => refresh(value => value + 1), 1000);
+        return () => clearInterval(timer);
+    }, [watch]);
+    return watch && { day: watch.day, id: watch.id, seconds: Math.floor(elapsedMs(watch, Date.now()) / 1000) };
+}

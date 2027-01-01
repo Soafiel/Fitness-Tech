@@ -1,3 +1,6 @@
+import { levels, level } from "./workouts/types";
+import type { WorkoutCategory } from "./workouts/types";
+import { WorkoutSelect, WorkoutTag } from "./WorkoutSelect";
 import { useMemo, useState } from "react";
 import { activityDays, durationLabel, monday, repeatPlan, workouts } from "./activity";
 import { SetCalories } from "./SetCalories";
@@ -58,6 +61,7 @@ function Heatmap({ counts, end, filter, change }: Selection & { counts: Counts; 
 type HistoryProps = { journal: Journal; start: (plan: Plan) => void };
 
 export function History({ journal, start }: HistoryProps) {
+    const [type, setType] = useState<WorkoutCategory>(null);
     const [day, select] = useState("");
     return <div className="grid history">
         <Activity journal={journal} filter={day} change={select} />
@@ -65,47 +69,48 @@ export function History({ journal, start }: HistoryProps) {
             <div className="row"><h2>{t("Historia treningów")}</h2>
                 {day && <button className="link" onClick={() => select("")}>{t("Wszystkie")}</button>}
             </div>
+            <WorkoutSelect filter value={type} change={setType} />
             {day && <p>{day}</p>}
             <Load journal={journal} request={async signal => ({ value: await pages("weights", { to: localDay() }, signal, 1) })}>
                 {weights => {
                     const kg = (weights ?? journal.data.weights).filter(w => w.day <= localDay()).at(-1)?.kg
                         ?? journal.goals.body?.weightKg;
-                    return <WorkoutPage key={day} day={day} end={localDay()} journal={journal} start={start} kg={kg} />;
+                    return <WorkoutPage key={day + type} type={type} day={day} end={localDay()} journal={journal} start={start} kg={kg} />;
                 }}
             </Load>
         </section>
     </div>;
 }
 
-function SessionEnergy({ seconds, kg, journal, sets, selected, rates }: {
-    seconds?: number | null; kg?: number; journal: Journal; sets: Entry[]; selected: Entry[]; rates?: Rates;
+function SessionEnergy({ kg, journal, sets, selected, rates }: {
+    kg?: number; journal: Journal; sets: Entry[]; selected: Entry[]; rates?: Rates;
 }) {
     const input = { ...inputsFor(localDay(), journal.activityInput), minutes: "" };
-    const result = estimate(input, kg, seconds ?? 0);
+    const result = estimate(input, kg, 0);
     if (result.kg == null) return <small>{t("Wpisz wagę na ekranie Dziś, aby oszacować kalorie.")}</small>;
     return <>
         <small>{t("Waga do obliczeń (kg)")} · {format(result.kg)}</small>
-        {result.lifting != null && <small>{t("Trening według czasu")} · ≈ {result.lifting} kcal · {input.vigorous
-            ? t("wysoka intensywność") : t("umiarkowana intensywność")}</small>}
         <SetCalories sets={sets} selected={selected} rates={rates} kg={result.kg} compact />
     </>;
 }
 
-function WorkoutPage({ journal, start, day, end, kg }: HistoryProps & { day: string; end: string; kg?: number }) {
+function WorkoutPage({ journal, start, day, end, kg, type }: HistoryProps & { type: WorkoutCategory; day: string; end: string; kg?: number }) {
     const [limit, setLimit] = useState(8);
     const [more, expand] = useState(false);
-    return <Load journal={journal} request={signal => workoutPage(end, day, signal)}>
+    return <Load journal={journal} request={signal => workoutPage(end, day, signal, type)}>
         {page => {
-            const groups = workouts(page?.sets ?? journal.data.sets).filter(group => !day || group.day === day);
+            const groups = workouts(page?.sets ?? journal.data.sets).filter(group =>
+                (!day || group.day === day) && (!type || group.workoutType === type));
             return <>
                 {!groups.length && <p>{t("Brak treningów w tym okresie.")}</p>}
                 {groups.slice(0, limit).map(group => <div className="history-item" key={group.id}>
                     <div className="row">
-                        <b>{group.day}</b>
+                        <b>{group.day}</b><WorkoutTag value={group.workoutType} />
                         {group.duration != null && <span className="tag">{durationLabel(group.duration)}</span>}
                     </div>
                     <small>{t("Serie")} · {group.entries.length} &nbsp; {t("Objętość")} · {format(group.volume)} kg</small>
-                    <SessionEnergy seconds={group.duration} kg={kg} journal={journal} selected={group.entries}
+                    <small>{t("Intensywność treningu") + " · " + t(levels[level(group.entries[0])])}</small>
+                    <SessionEnergy kg={kg} journal={journal} selected={group.entries}
                         sets={page?.sets ?? journal.data.sets} rates={page?.rates} />
                     <details>
                         <summary>{Array.from(new Set(group.entries.map(item => item.exercise))).join(", ")}</summary>
@@ -117,7 +122,7 @@ function WorkoutPage({ journal, start, day, end, kg }: HistoryProps & { day: str
                 </div>)}
                 {groups.length > limit && <button className="link" onClick={() => setLimit(limit + 8)}>{t("Pokaż więcej")}</button>}
                 {groups.length <= limit && page?.next && (more ?
-                    <WorkoutPage journal={journal} start={start} day="" end={page.next} kg={kg} /> :
+                    <WorkoutPage type={type} journal={journal} start={start} day="" end={page.next} kg={kg} /> :
                     <button className="link" onClick={() => expand(true)}>{t("Pokaż więcej")}</button>)}
                 {!!groups.length && !more && <small>{t("Powtórka otwiera serie na dziś. Potwierdzasz je kolejno po wykonaniu.")}</small>}
             </>;

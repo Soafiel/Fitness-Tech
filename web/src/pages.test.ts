@@ -78,3 +78,14 @@ it("keeps the newest rows in chronological order for exercise calculations", asy
     expect(rows[0].id).toBe(1250);
     expect(rows.at(-1)?.id).toBe(1999);
 });
+
+it("filters both the page of dates and its sets by workout type", async () => {
+    const requests: string[] = [];
+    fixture((path, params) => {
+        if (path === "/api/energy") return {};
+        requests.push(path + "/" + params.get("workoutType"));
+        return path === "/api/workout-days" ? [day] : [];
+    });
+    await workoutPage(day, "", signal, "LEGS");
+    expect(requests).toEqual(["/api/workout-days/LEGS", "/api/sets/LEGS"]);
+});

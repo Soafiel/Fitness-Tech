@@ -1,10 +1,11 @@
+import type { WorkoutCategory } from "./workouts/types";
 import type { Rates } from "./energy/sets";
 import { api } from "./api";
 import { Diary, Entry } from "./domain";
 import { t } from "./i18n";
 
 type Series = "sets" | "meals" | "water" | "weights" | "measurements";
-type Range = { from?: string; to?: string; exercise?: string };
+type Range = { from?: string; to?: string; exercise?: string; workoutType?: string };
 
 export function read<T>(path: string, signal: AbortSignal) {
     return api<T>("/api/" + path, undefined, "GET", AbortSignal.any([signal, AbortSignal.timeout(30000)]));
@@ -64,11 +65,12 @@ export async function energyRates(days: string[], signal: AbortSignal) {
     }
 }
 
-export async function workoutPage(end: string, day: string, signal: AbortSignal) {
-    const days = day ? [day] : await read<string[]>("workout-days?end=" + end, signal);
+export async function workoutPage(end: string, day: string, signal: AbortSignal, workoutType: WorkoutCategory = null) {
+    const filter: Record<string, string> = workoutType ? { workoutType } : {};
+    const days = day ? [day] : await read<string[]>("workout-days?" + new URLSearchParams({ end, ...filter }), signal);
     const from = days[Math.min(7, days.length - 1)];
     const [sets, rates] = await Promise.all([
-        days.length ? pages("sets", { from, to: days[0] }, signal) : [],
+        days.length ? pages("sets", { from, to: days[0], ...filter }, signal) : [],
         energyRates(days.slice(0, 8), signal)
     ]);
     return { value: { sets, rates, next: days[8] } };

@@ -1,3 +1,5 @@
+import { Recap } from "./Recap";
+import type { Rates } from "./energy/sets";
 import { usePage } from "./site";
 import { Consent } from "./Privacy";
 import { Policies, version } from "./Policies";
@@ -75,6 +77,7 @@ function Workspace({ account, update, exit }: WorkspaceProps) {
     const [foodDay, setFoodDay] = useState(localDay());
     const day = page === 2 ? foodDay : workoutDay;
     const [plan, setPlan] = useState<Plan | undefined>(saved?.plan);
+    const [stats, setStats] = useState<{ kg: number | null; rates?: Rates }>();
     const [run, setRun] = useState(0);
     const names = useMemo(() => new Set([...exercises.map(t), ...journal.data.sets.map(item => item.exercise)]),
         [journal.data.sets, language]);
@@ -115,6 +118,7 @@ function Workspace({ account, update, exit }: WorkspaceProps) {
     }
 
     function navigate(index: number) {
+        if (index !== 3) setStats(undefined);
         if (index === 0) setOpened(true);
         setPage(index);
         window.scrollTo(0, 0);
@@ -185,8 +189,10 @@ function Workspace({ account, update, exit }: WorkspaceProps) {
             {journal.ready ? <>
                 {opened && <div hidden={page !== 0}>
                     <Load key={workoutDay} journal={journal} request={signal => trainingDay(workoutDay, signal)}>
-                        {() => <Training clock={clock} timer={timer} end={async () => {
+                        {() => <Training clock={clock} timer={timer} end={async (kg, rates) => {
+                            const logged = journal.data.sets.some(row => row.workoutId === timer.watch?.id && !!timer.watch);
                             if (!await timer.finish()) return;
+                            setStats(logged ? { kg, rates } : undefined);
                             clearWorkout();
                             setPlan(undefined);
                             setRun(value => value + 1);
@@ -202,6 +208,7 @@ function Workspace({ account, update, exit }: WorkspaceProps) {
                     {() => <Plans journal={journal} start={start} />}
                 </Load>}
                 {page === 2 && <Food key={day} journal={journal} day={day} />}
+                {page === 3 && stats && <Recap journal={journal} {...stats} />}
                 {page === 3 && <Insights journal={journal} start={start} initial={insight} />}
                 {(page === 4 || page === 5) && <Load journal={journal} request={signal => intake(localDay(), signal)}>
                     {() => page === 4 ? <Calculators journal={journal} /> :

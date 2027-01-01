@@ -49,3 +49,12 @@ describe("Koszt serii", () => {
         expect(approx(0.25)).toBe("< 1 kcal");
     });
 });
+
+it("uses intensity for MET sets without counting effort twice for a %1RM profile", () => {
+    const vigorous = { ...row, vigorous: true };
+    expect(setEnergy([vigorous], 80)!.total).toBe(setEnergy([row], 80)!.total);
+    const rdl = { ...vigorous, exercise: "Rumuński martwy ciąg (RDL)" };
+    const rates = { 1: { perKg: 4 * 8 * 4 / 3600, method: "met" as const } };
+    expect(setEnergy([rdl], 80, rates)!.total).toBeCloseTo(80 * 5 * 8 * 4 / 3600);
+    expect(setEnergy([rdl], 80)!.total).toBeCloseTo(setEnergy([rdl], 80, rates)!.total);
+});
