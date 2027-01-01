@@ -1,5 +1,5 @@
 export const english: Record<string, string> = {
-    "Dla 8 ćwiczeń z dostępnym 1RM wysiłek wynika z obciążenia względem maksimum. W pozostałych przypadkach zakładamy 4 s na powtórzenie i dobieramy MET do ruchu i intensywności. Dla przysiadów ze sztangą, martwego ciągu i RDL dodatkowo szacujemy wpływ ciężaru względem masy ciała.": "For 8 exercises with a known 1RM we use the relative load. Otherwise we assume 4 seconds per rep and use METs based on movement and intensity. For loaded squats, deadlifts and RDLs we also estimate the effect of the load relative to body weight.",
+    "Dla 8 ćwiczeń z dostępnym 1RM wysiłek wynika z obciążenia względem maksimum. W pozostałych przypadkach zakładamy 4 s na powtórzenie i dobieramy MET do ruchu i intensywności. W każdym ćwiczeniu, także własnym, korygujemy kalorie serii według wpisanego ciężaru i masy ciała. Ta orientacyjna korekta nie obejmuje przerw.": "For 8 exercises with a known 1RM we use the relative load. Otherwise we assume 4 seconds per rep and use METs based on movement and intensity. For every exercise, including custom ones, we adjust set calories for the logged load and body weight. This estimate excludes rest periods from the adjustment.",
     "Kroki zrobione podczas treningu mogą zawyżać sumę. Możesz je odjąć od kalorii z kroków. Cel diety pozostaje bez zmian.": "Steps recorded during a workout can inflate the total. You can exclude them from walking calories. Your food goal stays the same.",
     "Ponad 90% czasu przypada na przerwy. Sprawdź czas treningu i liczbę zapisanych serii.": "Over 90% of the time is attributed to rest. Check your workout duration and logged sets.",
     "Trening zakończony": "Workout complete",
@@ -23,7 +23,7 @@ export const english: Record<string, string> = {
     "Przysiad bez obciążenia": "Bodyweight squat",
     "Burpees": "Burpees",
     "Całe ciało": "Full body",
-    "Przy ćwiczeniu bez obciążenia wpisz masę ciała jako ciężar. Objętość jest orientacyjna.": "Use your body weight as the load for unweighted exercises. Volume is approximate.",
+    "Wpisz masę ciała razem z dodatkowym obciążeniem. Jeśli ważysz 80 kg i dodajesz 10 kg, wpisz 90 kg.": "Enter your body weight plus any extra load. If you weigh 80 kg and add 10 kg, enter 90 kg.",
     "Użyj masy ciała": "Use body weight",
     "1RM może być zmierzone lub oszacowane. Partie mięśni wynikają z ćwiczeń. Sam wybór rodzaju treningu nie zwiększa wyniku.": "1RM may be measured or estimated. Muscle groups are identified from exercises. Choosing a workout type alone does not increase the estimate.",
     "Czas przerw to czas ze stopera pomniejszony o szacowany czas serii. Stanie, lekki ruch i wolny marsz to odpowiednio 1,3, 1,8 i 2,3 MET. Liczymy kalorie ponad spoczynek, bez doliczania spalania po treningu.": "Rest time is the stopwatch time minus estimated time spent doing sets. Standing, light movement and slow walking use 1.3, 1.8 and 2.3 METs respectively. We count calories above resting levels and exclude post-workout energy use.",

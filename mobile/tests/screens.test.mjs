@@ -191,7 +191,7 @@ test("Seria z własnego planu, powiadomienie, pauza, powrót z diety i zakończe
         await click("Dziś");
         assert.ok(visible("Wykonane serie · 1"));
         await input("Waga do obliczeń (kg)", "80");
-        assert.ok(visible("Łącznie spalone kalorie≈ 68 kcal") && visible("Przerwy i zmiany ćwiczeń · ≈ 64 kcal"));
+        assert.ok(visible("Łącznie spalone kalorie≈ 67 kcal") && visible("Przerwy i zmiany ćwiczeń · ≈ 64 kcal"));
         await click("Stanie");
         assert.ok(visible("Łącznie spalone kalorie≈ 28 kcal"));
         assert.ok(visible("Suma serii · ≈ 4 kcal") && visible("% 1RM"));

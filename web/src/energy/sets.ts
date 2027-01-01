@@ -37,11 +37,15 @@ const loads = [12, 16, 20, 24, 80];
 function localRate(row: SetRow, maximum: number): Rate {
     const profile = byName.get(key(row.exercise)) ?? standard;
     const ratio = maximum ? 100 * row.kg / maximum : null;
-    const relative = Math.min(80, ratio ?? 0);
-    if (profile.rates && profile.minutes && profile.reps && relative >= 12) {
+    if (profile.rates && profile.minutes && profile.reps && ratio != null) {
+        // Clamp outside the sampled range. A switch to MET below 12% can
+        // otherwise raise the estimate when the external load falls.
+        const relative = Math.max(12, Math.min(80, ratio));
         const i = loads.findIndex((value, index) => index > 0 && value >= relative);
         const t = (relative - loads[i - 1]) / (loads[i] - loads[i - 1]);
-        const gross = profile.rates[i - 1] + t * (profile.rates[i] - profile.rates[i - 1]);
+        // Keep the sampled rates nondecreasing (pulldown dips at 16%).
+        const lower = Math.max(...profile.rates.slice(0, i));
+        const gross = lower + t * Math.max(0, profile.rates[i] - lower);
         const seconds = 4 + Math.max(0, (relative - 24) / 56) * (60 * profile.minutes / profile.reps - 4);
         return { perKg: Math.max(0, gross / 78.67 - 1 / 60) * row.reps * seconds / 60, method: "profile",
             seconds: seconds * row.reps, relative: ratio };
@@ -64,7 +68,7 @@ function rateLookup(entries: SetRow[], rates?: Rates) {
         const server = row.id == null ? undefined : rates?.[row.id];
         const rate = server && Number.isFinite(server.perKg) && server.perKg >= 0 ? server
             : localRate(row, tests.get(group(row)) ?? maxes.get(group(row)) ?? 0);
-        // The %1RM curves already model effort. Only scale MET estimates.
+        // Only MET uses the manual intensity. Both methods use the logged load below.
         const effort = level(row);
         if (rate.method !== "met") return rate;
         const code = byName.get(key(row.exercise))?.code ?? "";
@@ -164,10 +168,10 @@ function summarize(rows: SetRow[], bodyKg: number, lookup: (row: SetRow) => Rate
         item.sets++;
         item.reps += row.reps;
         item.met ||= rate.method === "met";
-        // Smooth bounded proxy for external load on compound lifts only.
-        // Equal bar and body mass gives 1. Never scale rests, bodyweight or %1RM twice.
-        const factor = rate.method === "met" && byName.get(key(row.exercise))?.code === "compound"
-            ? 0.5 + row.kg / (row.kg + timing.kg) : 1;
+        // Apply this bounded heuristic exactly once, including server rates and custom lifts.
+        // A self-estimated %1RM alone can be identical for two different weights.
+        // Bodyweight movements log total load, so unweighted reps have factor 1.
+        const factor = timing.kg > 0 ? 0.5 + row.kg / (row.kg + timing.kg) : 1;
         const kcal = rate.perKg * timing.kg * factor;
         item.kcal += kcal;
         series += kcal;
@@ -203,7 +207,11 @@ export function checkDuration(elapsed: number, workSeconds: number) {
 }
 
 export function approx(kcal: number, detail?: (n: number) => string) {
-    if (detail && kcal >= 0.1 && kcal < 10) return "≈ " + detail(Math.round(kcal * 10) / 10) + " kcal";
+    // Keep small load differences visible per exercise. Round session totals separately.
+    if (detail && kcal >= 0.01) {
+        const scale = kcal < 10 ? 100 : 10;
+        return "≈ " + detail(Math.round(kcal * scale) / scale) + " kcal";
+    }
     return (kcal === 0 ? "0" : kcal < 0.5 ? "< 1" : "≈ " + Math.round(kcal)) + " kcal";
 }
 

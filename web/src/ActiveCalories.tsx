@@ -127,7 +127,7 @@ export function ActiveCalories({ day, savedKg, sets, rates, input, change, busy,
             <summary>{t("Jak liczymy kalorie?")}</summary>
             <p>{t("Czas przerw to czas ze stopera pomniejszony o szacowany czas serii. Stanie, lekki ruch i wolny marsz to odpowiednio 1,3, 1,8 i 2,3 MET. Liczymy kalorie ponad spoczynek, bez doliczania spalania po treningu.")}</p>
             <p>{t("1RM może być zmierzone lub oszacowane. Partie mięśni wynikają z ćwiczeń. Sam wybór rodzaju treningu nie zwiększa wyniku.")}</p>
-            <p>{t("Dla 8 ćwiczeń z dostępnym 1RM wysiłek wynika z obciążenia względem maksimum. W pozostałych przypadkach zakładamy 4 s na powtórzenie i dobieramy MET do ruchu i intensywności. Dla przysiadów ze sztangą, martwego ciągu i RDL dodatkowo szacujemy wpływ ciężaru względem masy ciała.")}</p>
+            <p>{t("Dla 8 ćwiczeń z dostępnym 1RM wysiłek wynika z obciążenia względem maksimum. W pozostałych przypadkach zakładamy 4 s na powtórzenie i dobieramy MET do ruchu i intensywności. W każdym ćwiczeniu, także własnym, korygujemy kalorie serii według wpisanego ciężaru i masy ciała. Ta orientacyjna korekta nie obejmuje przerw.")}</p>
             <p>{t("Kroki zrobione podczas treningu mogą zawyżać sumę. Możesz je odjąć od kalorii z kroków. Cel diety pozostaje bez zmian.")}</p>
         </details>
     </section>;

@@ -43,25 +43,26 @@ describe("Aktywne kalorie", () => {
 describe("Łącznie spalone kalorie", () => {
     const row = { day, id: 1, exercise: "Row", kg: 55, reps: 6, workoutId: "a" };
     const rates = { 1: { perKg: 0.1, method: "met" as const } };
+    const series = 80 * 0.1 * (0.5 + 55 / 135);
     const timed = { ...row, workoutId: "b", durationSeconds: 3600 };
     function total(rows: (typeof row & { durationSeconds?: number })[], steps = "", minutes = "") {
         const input = { ...defaults, steps, minutes };
         return dailyCalories(rows, input, estimate(input, 80, loggedSeconds(rows, day)), rates).total;
     }
     it("uwzględnia przerwy tylko raz i tylko w sesji z czasem", () => {
-        expect(total([timed, timed], "6000")).toBe(160 + 16 + Math.round(80 * 0.8 * (3600 - 48) / 3600));
-        expect(total([timed, timed, row], "6000")).toBe(160 + 24 + Math.round(80 * 0.8 * (3600 - 48) / 3600));
-        expect(total([row, { ...row, day: "2026-12-27" }])).toBe(8);
+        expect(total([timed, timed], "6000")).toBe(160 + Math.round(2 * series + 80 * 0.8 * (3600 - 48) / 3600));
+        expect(total([timed, timed, row], "6000")).toBe(160 + Math.round(3 * series + 80 * 0.8 * (3600 - 48) / 3600));
+        expect(total([row, { ...row, day: "2026-12-27" }])).toBe(Math.round(series));
     });
     it("respektuje ręczny czas, zero i brak danych", () => {
         expect(total([], "6000", "30")).toBe(160 + 100);
-        expect(total([timed, row], "6000", "30")).toBe(160 + 16 + Math.round(80 * 0.8 * (3600 - 24) / 3600));
-        expect(total([timed, row], "0", "0")).toBe(16 + Math.round(80 * 0.8 * (3600 - 24) / 3600));
+        expect(total([timed, row], "6000", "30")).toBe(160 + Math.round(2 * series + 80 * 0.8 * (3600 - 24) / 3600));
+        expect(total([timed, row], "0", "0")).toBe(Math.round(2 * series + 80 * 0.8 * (3600 - 24) / 3600));
         expect(total([], "0", "0")).toBe(0);
         expect(total([], "6000")).toBe(160);
         expect(total([timed], "-2")).toBeNull();
         expect(total([], "", "abc")).toBeNull();
-        expect(total([row], "", "abc")).toBe(8);
+        expect(total([row], "", "abc")).toBe(Math.round(series));
         expect(total([])).toBeNull();
     });
 });

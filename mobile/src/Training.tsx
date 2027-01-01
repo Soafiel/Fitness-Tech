@@ -149,7 +149,7 @@ export function Training({ diary, rates, bodyKg, live, start, defaults, activeEf
                 {!plan && suggestions(exercise).map(name =>
                     <Button key={name} small label={name} onPress={() => setExercise(name)} />)}
                 {usesBodyWeight(exercise) && <>
-                    <Label kind="muted">Przy ćwiczeniu bez obciążenia wpisz masę ciała jako ciężar. Objętość jest orientacyjna.</Label>
+                    <Label kind="muted">Wpisz masę ciała razem z dodatkowym obciążeniem. Jeśli ważysz 80 kg i dodajesz 10 kg, wpisz 90 kg.</Label>
                     {!!bodyKg && <Button small label={"Użyj masy ciała · " + bodyKg + " kg"} onPress={() => setKg(String(bodyKg))} />}
                 </>}
                 {previous && <Label kind="muted">Ostatnio dzisiaj · {previous.kg} kg × {previous.reps}</Label>}

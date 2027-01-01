@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { english } from "../english";
-import { approx, profileNames, setEnergy, suggestions } from "./sets";
+import { approx, extraNames, profileNames, setEnergy, suggestions } from "./sets";
 
 const row = { day: "2026-12-28", exercise: "Wyciskanie na ławce", id: 1, kg: 80, reps: 8 };
 
@@ -25,14 +25,14 @@ describe("Koszt serii", () => {
     it("oddziela treningi i bierze pod uwagę pomiar 1RM", () => {
         const max = { ...row, kg: 100, reps: 1, testedMax: true, id: 2 };
         const result = setEnergy([row, max], 78.67, undefined, [row])!;
-        expect(result.total).toBeCloseTo((11.41 - 78.67 / 60) * 8 * 0.44 / 8.64);
+        expect(result.total).toBeCloseTo((11.41 - 78.67 / 60) * 8 * 0.44 / 8.64 * (0.5 + 80 / 158.67));
         expect(result.items[0].sets).toBe(1);
     });
     it("korzysta z wyników Pythona i uzupełnia brakujące serie lokalnie", () => {
         const other = { ...row, exercise: "Własne ćwiczenie", id: 2 };
         const result = setEnergy([row, other], 85, { 1: { perKg: 0.1, method: "profile" } })!;
-        expect(result.items[0].kcal).toBeCloseTo(8.5);
-        expect(result.items[1].kcal).toBeCloseTo(85 * 2.5 * 8 * 4 / 3600);
+        expect(result.items[0].kcal).toBeCloseTo(8.5 * (0.5 + 80 / 165));
+        expect(result.items[1].kcal).toBeCloseTo(85 * 2.5 * 8 * 4 / 3600 * (0.5 + 80 / 165));
     });
     it("nie miesza półprzysiadu z pełnym przysiadem i nie zgaduje nieznanych nazw", () => {
         for (const exercise of ["Półprzysiad", "POLPRZYSIAD", "half-squat", "Ściąganie drążka"]) {
@@ -67,11 +67,41 @@ it("keeps earlier session estimates stable after a later set and measured maximu
     expect(setEnergy([am, { ...pm, reps: 1, testedMax: true }], 80, undefined, [am])).toEqual(baseline);
 });
 
-it("scales loaded squats and hinges with weight without increasing the cost of rest", () => {
-    for (const exercise of ["RDL", "Martwy ciąg", "Przysiady"]) {
+it("applies the load to every type of set without multiplying the cost of rest", () => {
+    for (const exercise of [...profileNames, ...extraNames, "RDL", "Martwy ciąg", "Przysiady", "OHP", "Moje ćwiczenie"]) {
         const energy = (kg: number) => setEnergy([{ ...row, exercise, kg, durationSeconds: 600 }], 80)!;
         expect(energy(100).series).toBeGreaterThan(energy(40).series);
         expect(approx(energy(100).series, String)).not.toBe(approx(energy(40).series, String));
         expect(energy(100).rest).toBe(energy(40).rest);
     }
+});
+
+it("increases set kcal for a fixed 1RM, including the edges of the sampled range", () => {
+    for (const exercise of profileNames) {
+        const max = { ...row, exercise, kg: 100, reps: 1, testedMax: true, id: 2 };
+        let previous = 0;
+        for (const kg of [5, 11, 12, 14, 16, 20, 24, 50, 80, 90, 95]) {
+            const set = { ...row, kg, exercise };
+            const kcal = setEnergy([set, max], 80, undefined, [set])!.series;
+            expect(kcal, exercise + " " + kg).toBeGreaterThan(previous);
+            previous = kcal;
+        }
+    }
+});
+
+it("applies the correction once per set for API rates, long sets and weighted pull-ups", () => {
+    for (const method of ["met", "profile"] as const) {
+        const rates = { 1: { method, perKg: 0.05 } };
+        const kcal = (kg: number) => setEnergy([{ ...row, kg }], 80, rates)!.series;
+        expect(kcal(80)).toBeCloseTo(4);
+        expect(kcal(100)).toBeCloseTo(4 * (0.5 + 100 / 180));
+    }
+    const long = (kg: number) => setEnergy([{ ...row, kg, reps: 20 }], 80)!.series;
+    expect(long(60)).toBeGreaterThan(long(30));
+    const pull = { ...row, exercise: "Podciąganie" };
+    const label = (kg: number) => approx(setEnergy([{ ...pull, kg }], 80)!.series, String);
+    expect(label(90)).not.toBe(label(80));
+    const combined = setEnergy([pull, { ...pull, kg: 90 }], 80)!;
+    const base = 80 * (3.8 - 1) * 32 / 3600;
+    expect(combined.series).toBeCloseTo(base + base * (0.5 + 90 / 170));
 });

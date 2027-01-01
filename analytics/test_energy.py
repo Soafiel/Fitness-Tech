@@ -66,10 +66,20 @@ class ExerciseEnergyTest(unittest.TestCase):
 
     def test_missing_data_and_full_squat_use_met(self):
         rates = self.send(dict(exercise="Moje ćwiczenie"), dict(exercise="Przysiad"),
-                          dict(exercise="Bench press", reps=15), dict(kg=10, recentMax=100)).json()
+                          dict(exercise="Bench press", reps=15)).json()
         self.assertTrue(all(rate["method"] == "met" for rate in rates.values()))
         self.assertAlmostEqual(rates["1"]["perKg"], (5 - 1) * 8 * 4 / 3600)
         self.assertAlmostEqual(rates["2"]["perKg"], (3.5 - 1) * 15 * 4 / 3600)
+
+    def test_base_rates_do_not_drop_as_load_increases(self):
+        for profile in PROFILES[:8]:
+            rows = [dict(exercise=profile["names"][0], kg=kg, recentMax=100)
+                    for kg in [5, 12, 14, 16, 20, 24, 50, 80, 95]]
+            rates = self.send(*rows).json()
+            self.assertTrue(all(rate["method"] == "profile" for rate in rates.values()))
+            values = [rates[str(i)]["perKg"] for i in range(len(rows))]
+            self.assertEqual(values, sorted(values))
+            self.assertEqual(rates["0"]["relative"], 5)
 
     def test_squats_and_romanian_deadlift_use_compound_met(self):
         names = ["RDL", "RumUŃski martwy ciąg", "Martwy ciąg rumuński (RDL)", "siady", "Przysiady ze sztangą"]

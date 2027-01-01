@@ -50,9 +50,11 @@ def rate(row, profile, fallback, maximum):
     # Return active kcal/kg. Clients can apply a weight correction without
     # sending body mass or triggering a new request on every keystroke.
     ratio = 100 * row.kg / maximum if maximum else None
-    relative = min(80, ratio or 0)
-    if profile.rates and profile.minutes and profile.reps and relative >= 12:
-        gross = float(np.interp(relative, LOADS, profile.rates))
+    if profile.rates and profile.minutes and profile.reps and ratio is not None:
+        # Match the local calculator. Use the nearest endpoint outside the
+        # sampled range and smooth the small dip at 16% for pulldowns.
+        relative = max(12, min(80, ratio))
+        gross = float(np.interp(relative, LOADS, np.maximum.accumulate(profile.rates)))
         fraction = max(0, (relative - 24) / 56)
         seconds = SECONDS_PER_REP + fraction * (
             60 * profile.minutes / profile.reps - SECONDS_PER_REP

@@ -92,7 +92,7 @@ function Inputs({ value, bodyKg, plan = false, selected = false }: InputsProps) 
                 defaultValue={value.exercise} onChange={event => setName(event.target.value)} onFocus={event => event.target.select()} />
         </label>}
         {usesBodyWeight(selected ? value.exercise : name) && <div>
-            <small>{t("Przy ćwiczeniu bez obciążenia wpisz masę ciała jako ciężar. Objętość jest orientacyjna.")}</small>
+            <small>{t("Wpisz masę ciała razem z dodatkowym obciążeniem. Jeśli ważysz 80 kg i dodajesz 10 kg, wpisz 90 kg.")}</small>
             {!!bodyKg && <button className="link" type="button" onClick={event => {
                 const input = event.currentTarget.form?.elements.namedItem("kg");
                 if (input instanceof HTMLInputElement) {

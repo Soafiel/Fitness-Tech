@@ -63,7 +63,7 @@ it("handles all four levels in imported plans and supports old files", () => {
 
 it("uses separate MET profiles for calisthenics and separates high from peak lifting", () => {
     for (const exercise of extraNames) {
-        const values = options.map(intensity => setEnergy([{ ...set, exercise, intensity }], 80)!);
+        const values = options.map(intensity => setEnergy([{ ...set, exercise, kg: 80, intensity }], 80)!);
         expect(values.every(v => !!v.items[0].muscles)).toBe(true);
         expect(values[3].total).toBeCloseTo(80 * (7.5 - 1) * 40 / 3600);
         expect(new Set(values.map(v => v.total)).size).toBe(4);
